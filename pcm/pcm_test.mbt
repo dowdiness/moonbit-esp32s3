@@ -18,8 +18,17 @@ fn in_range(bits : UInt64) -> Double {
 }
 
 ///|
+fn mostly_in_range(bits : UInt64) -> Double {
+  if bits % 4UL == 0UL {
+    any_double(bits >> 2)
+  } else {
+    in_range(bits)
+  }
+}
+
+///|
 fn any_float(bits : UInt64) -> Float {
-  let double = any_double(bits)
+  let double = mostly_in_range(bits)
   if double.is_nan() || double.is_inf() {
     Float::from_double(double)
   } else {
@@ -64,8 +73,8 @@ test "prop: from_double clips at ±1.0 and maps every NaN to 0" {
 test "prop: from_double is odd and monotonic" {
   @qc.quick_check_fn(
     (input : (UInt64, UInt64)) => {
-      let x = any_double(input.0)
-      let y = any_double(input.1)
+      let x = mostly_in_range(input.0)
+      let y = mostly_in_range(input.1)
       guard !x.is_nan() && !y.is_nan() else { true }
       let fx = @pcm.from_double(x).to_int()
       let fy = @pcm.from_double(y).to_int()

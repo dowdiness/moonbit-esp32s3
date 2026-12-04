@@ -99,8 +99,8 @@ flowchart LR
   and ESP-IDF's driverless path waits up to 50 ms for a host that stopped
   reading before it starts dropping output: a stall the audio loop cannot
   absorb (that it happens when a monitor closes is an inference from the
-  ESP-IDF source, not observed). Queued, printing a 400-byte report takes
-  0.15 ms at 240 MHz. A line that does not fit is dropped whole and the
+  ESP-IDF source, not observed). Printing a 400-byte report directly added
+  0.3 to 1.1 ms on the board; queued, it takes 0.15 ms at 240 MHz. A line that does not fit is dropped whole and the
   console task prints `[console: N bytes dropped]`. `eprintln` (used by
   `abort`), `moonbit_panic` and `app_main` after MoonBit returns wait up to
   500 ms for the queue to drain, so output before an error is neither lost

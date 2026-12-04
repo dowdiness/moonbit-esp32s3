@@ -22,11 +22,11 @@
 // Console output.
 //
 // Writing to the USB-Serial/JTAG console waits for its 64-byte FIFO whenever
-// the host has not emptied it yet: a one-second audio report of a few hundred
-// bytes held the MoonBit task for 1.6 to 12 ms on the board, longer than the
-// DMA ring of small blocks (docs/audio.md). So `println` only encodes its line
-// into a stream buffer, and a task on the other core writes the buffer to
-// stdout. A line that does not fit is dropped whole, and the console task
+// the host has not emptied it yet, and up to 50 ms for a host that stopped
+// reading: printing a 400-byte audio report directly added 0.3 to 1.1 ms on
+// the board; queued it takes 0.15 ms. So `println` only encodes
+// its line into a stream buffer, and a task on the other core writes the
+// buffer to stdout. A line that does not fit is dropped whole, and the console task
 // reports the dropped bytes. `eprintln` and panics wait for the buffer to
 // drain first, so nothing printed before an error is lost or reordered.
 
@@ -150,7 +150,8 @@ MOONBIT_EXPORT void moonbit_println(moonbit_string_t str) {
   uint8_t chunk[CONSOLE_CHUNK_BYTES];
   size_t used = 0;
   for (int32_t i = 0; i < len;) {
-    if (used > sizeof(chunk) - 4) {
+    // Room for the longest code point and the final newline.
+    if (used + 4 + 1 > sizeof(chunk)) {
       xStreamBufferSend(console_buffer, chunk, used, 0);
       used = 0;
     }
