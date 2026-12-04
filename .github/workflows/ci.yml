@@ -19,10 +19,12 @@ jobs:
         with:
           submodules: true
 
+      # moon update fetches the registry index, needed for moonbitlang/quickcheck.
       - name: Set up MoonBit
         run: |
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+          "$HOME/.moon/bin/moon" update
 
       # The installer always installs the latest MoonBit; record which one ran.
       - name: Show MoonBit version
@@ -65,6 +67,7 @@ jobs:
           curl -fsSL https://just.systems/install.sh | bash -s -- --tag 1.48.1 --to /usr/local/bin
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+          "$HOME/.moon/bin/moon" update
 
       - name: Tool versions
         run: |
