@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  moonbit:
+    name: MoonBit on the host
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Set up MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      # The installer always installs the latest MoonBit; record which one ran.
+      - name: Show MoonBit version
+        run: moon version --all
+
+      - name: Check
+        run: moon check
+
+      - name: Test
+        run: moon test
+
+  firmware:
+    name: Firmware (ESP-IDF v5.4.1) and QEMU
+    runs-on: ubuntu-latest
+    # The official image has ESP-IDF, the Xtensa toolchain, QEMU and a host C
+    # compiler (moon links a host executable while generating the C).
+    container: espressif/idf:v5.4.1
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Set up MoonBit and just
+        run: |
+          # ESP-IDF runs git in the project; the checkout belongs to another user.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          curl -fsSL https://just.systems/install.sh | bash -s -- --tag 1.48.1 --to /usr/local/bin
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: Tool versions
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          moon version --all
+          just doctor
+
+      - name: Build cmd/hello and cmd/blink
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          just build hello
+          just build blink
+          just size blink
+
+      - name: Run cmd/hello in QEMU
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          just qemu-check

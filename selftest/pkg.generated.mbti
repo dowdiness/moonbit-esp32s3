@@ -1,0 +1,27 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moonbit-esp32s3/selftest"
+
+// Values
+pub const REFERENCE_REPORT : String = "mix=1331467569 samples=6,41,46,164,403,650 words=to:2,be:2,or:1,not:1 pole=0.8426467 rms=0.03894375714390337"
+
+pub const REFERENCE_SEED : Int32 = 20261204
+
+pub fn one_pole_step(Float, Int32) -> Float
+
+pub fn report(Int32) -> String
+
+pub fn rms_reciprocals(Int32) -> Double
+
+pub fn sorted_samples(Int32, Int32) -> Array[Int32]
+
+pub fn word_counts(String) -> Map[String, Int32]
+
+pub fn wrapping_mix(Int32, Int32) -> Int32
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,111 @@
+# Architecture
+
+How a MoonBit program becomes ESP32-S3 firmware, and what that design implies.
+
+## Layout
+
+```text
+cmd/hello, cmd/blink     MoonBit executable packages (one firmware each)
+esp/                     MoonBit bindings to ESP-IDF
+  esp.mbt                  OutputPin, sleep_ms, uptime_us, random, free_heap, min_free_heap
+  esp_idf.c                their ESP-IDF implementation (compiled into the firmware)
+  host_stub.c              host definitions, so `moon build`/`moon test` link; they abort if called
+selftest/                pure MoonBit computations + REFERENCE_REPORT, tested on the host
+firmware/                ESP-IDF project
+  CMakeLists.txt           pins ESP-IDF 5.4.1; MOONBIT_PROGRAM selects cmd/<program>
+  sdkconfig.defaults       the whole configuration (sdkconfig lives in the build directory)
+  sdkconfig.qemu           overlay for QEMU: UART0 console
+  main/app_main.c          app_main -> MoonBit's generated C main()
+  components/moonbit/      the MoonBit runtime as an ESP-IDF component
+    project_include.cmake    finds moon, MOONBIT_C_OPTIONS, moonbit_add_program()
+    generate_c.cmake         runs `moon build`, copies the generated C into the build directory
+    moonbit_port.c           moonbit_runtime_init, moonbit_rt_get_random, moonbit_panic, moonbit_println, moonbit_eprintln
+justfile                 doctor, build, size, test, qemu, clean, flash-prepare, flash, monitor
+.github/workflows/ci.yml host tests; firmware build and QEMU run in espressif/idf:v5.4.1
+docs/                    this documentation; hardware-validation/ holds dated board and QEMU records
+```
+
+All build output goes to `_build/` (gitignored): MoonBit's own `_build/native`,
+firmware in `_build/esp/<program>`, QEMU builds in `_build/qemu/<program>`.
+
+## How the pieces fit
+
+```mermaid
+flowchart LR
+  mbt[cmd/program + esp + selftest] -->|moon build --target native --release| genc[_build/.../program.c]
+  genc --> main[component main]
+  esp_idf[esp/esp_idf.c] --> main
+  app[app_main.c] --> main
+  rt[$MOON_HOME/lib/runtime/runtime.c] --> moonbit[component moonbit]
+  port[moonbit_port.c] --> moonbit
+  main --> elf[moonbit_esp32s3.elf / .bin]
+  moonbit --> elf
+  idf[ESP-IDF components] --> elf
+```
+
+- **Entry point.** moonc emits the whole program as one C file ending in
+  `int main(int argc, char **argv)`, which calls `moonbit_runtime_init`, then
+  `moonbit_init` (layout table, hash seed via `moonbit_rt_get_random`), runs
+  MoonBit `main`, calls `moonbit_flush_cycles` and returns 0. ESP-IDF defines
+  no `main`, so `app_main` calls it directly; the generated C is never edited.
+  When MoonBit `main` returns, `app_main` prints the status and the unused main
+  task stack, and the main task ends.
+- **Runtime.** `runtime.c` from the installed toolchain compiles unchanged. The
+  host runtime's `env.c`/`backtrace.c` need argv, `getentropy` and
+  libbacktrace; `moonbit_port.c` replaces exactly the five functions a firmware
+  link needed: `moonbit_runtime_init`, `moonbit_rt_get_random`
+  (`esp_fill_random`), `moonbit_panic` (`esp_system_abort`), `moonbit_println`
+  and `moonbit_eprintln` (UTF-16 to UTF-8, unpaired surrogates become U+FFFD).
+  The only other undefined symbol in the first link was
+  `moonbit_rt_get_random`; adding it gave a clean link.
+- **Allocator.** `MOONBIT_ALLOCATOR` stays at the header default,
+  `MOONBIT_ALLOCATOR_SYSTEM`: MoonBit objects come from ESP-IDF's heap via
+  newlib `malloc`/`free`. `MOONBIT_TRIAL_DELETION` stays 0 (no cycle collector).
+- **Flags.** `moon build --dry-run` shows that moon compiles MoonBit C with
+  `-fwrapv -fno-strict-aliasing -ffp-contract=off -O2`. The generated C and
+  `runtime.c` get the first three (`MOONBIT_C_OPTIONS`);
+  `CONFIG_COMPILER_OPTIMIZATION_PERF` gives the firmware `-O2`. The generated C
+  also gets `-w`: under ESP-IDF's `-Wall -Wextra -Werror` it fails on
+  `-Wmissing-braces` in string literals, and its warnings are not ours to fix.
+  `runtime.c` and the hand-written C compile warning-free under `-Werror`.
+- **`MOONBIT_NEW_NATIVE`.** With moon 0.1.20261117, `moon build --dry-run`
+  prints identical commands with `MOONBIT_NEW_NATIVE` unset, `0` or `1`, and
+  the generated C is byte-identical; the build does not set it.
+- **Generation.** `generate_c.cmake` is Sapling's `generate_moonbit_c.cmake`
+  unchanged in behaviour (it now fails with a message when moon reports no
+  executable). It runs on every build; moon skips unchanged work and the copy
+  only touches the C file when its content changed.
+- **Console.** `CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG`: the board's USB-C port is
+  the chip's USB-Serial/JTAG, which Windows shows as a COM port.
+- **Ticks.** `CONFIG_FREERTOS_HZ=1000`, so `sleep_ms(n)` is `vTaskDelay(n)`;
+  `esp_idf.c` fails to compile if the tick is anything else. With the ESP-IDF
+  default of 100 Hz, delays under 10 ms would round down to zero.
+- **Stack.** `CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192`; `cmd/hello` leaves
+  7076 bytes unused on the board, so it uses about 1.1 KB.
+
+## Constraints
+
+- **One MoonBit task.** The runtime's reference counts are not atomic. MoonBit
+  code must run in a single FreeRTOS task and never in an ISR or a driver
+  callback; C must hand data to it (queues, ring buffers). This shapes the
+  future I2S design: the DMA/ISR side stays in C, and MoonBit pulls blocks.
+- **C glue of dependency packages.** moon compiles a package's
+  `native-stub` C only for the host. For the firmware, `firmware/main/CMakeLists.txt`
+  lists `esp/esp_idf.c` itself. Firmware importing ESP-bound packages from
+  another module needs that module's ESP-IDF C as well; nothing in moon
+  reports it, so today it must be listed by hand.
+- **Double is software floating point.** The ESP32-S3 FPU is single
+  precision. `report` (about 1,100 `Double` divisions plus 100 to 355 `Float`
+  steps) takes 6.4 ms at 160 MHz; that it is dominated by the `Double` part is
+  an inference, not measured. Audio code should use `Float`.
+- **`-ffp-contract=off` matters on this chip.** The S3 FPU has fused
+  multiply-add; without the flag GCC may fuse `y + c * (x - y)` and `Float`
+  results would differ from the host. `selftest.one_pole_step` and
+  `REFERENCE_REPORT` check this on every run of `cmd/hello`.
+- **Panic reboots.** The default `CONFIG_ESP_SYSTEM_PANIC` prints a backtrace
+  and reboots, so a MoonBit `abort` at startup becomes a reboot loop.
+- **`esp_random` without RF is pseudo-random** (ESP-IDF documentation). It seeds
+  MoonBit's hash tables, which is enough; it is not a key source.
+- **Lost console output.** The USB-Serial/JTAG console drops output while no
+  host reads it; the first line of a capture can be a leftover from the
+  previous run.

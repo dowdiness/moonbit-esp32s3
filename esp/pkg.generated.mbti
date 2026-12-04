@@ -1,0 +1,30 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moonbit-esp32s3/esp"
+
+// Values
+pub fn free_heap() -> UInt32
+
+pub fn min_free_heap() -> UInt32
+
+pub fn random() -> UInt32
+
+pub fn sleep_ms(Int32) -> Unit
+
+pub fn uptime_us() -> Int64
+
+// Errors
+pub suberror EspError {
+  EspError(Int32)
+}
+pub impl Show for EspError
+
+// Types and methods
+pub struct OutputPin {
+  // private fields
+}
+pub fn OutputPin::OutputPin(Int32, high~ : Bool) -> Self raise EspError
+pub fn OutputPin::write(Self, Bool) -> Unit
+
+// Type aliases
+
+// Traits
