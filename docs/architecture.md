@@ -110,8 +110,9 @@ flowchart LR
   through ESP-IDF's default (driverless) path, which drops output while no
   host reads it; the first line of a capture can be a leftover from the
   previous run. On the board, monitors with COM5 open also received nothing
-  for 10 to 16 s three times in about 8 minutes of logging, while the board
-  kept running; in one of them `uptime_ms` gained 5 ms, consistent with a write
+  for 10 to 16 s three times in about 19 minutes of logging (none in one
+  unbroken 11-minute capture), while the board kept running; in one of them
+  `uptime_ms` gained 5 ms, consistent with a write
   timing out on the board. The cause is not known. ESP-IDF's interrupt-driven
   USB-Serial/JTAG driver (`usb_serial_jtag_driver_install`) is the candidate
   fix, not yet tried.
