@@ -106,6 +106,12 @@ flowchart LR
   and reboots, so a MoonBit `abort` at startup becomes a reboot loop.
 - **`esp_random` without RF is pseudo-random** (ESP-IDF documentation). It seeds
   MoonBit's hash tables, which is enough; it is not a key source.
-- **Lost console output.** The USB-Serial/JTAG console drops output while no
+- **Lost console output.** The console writes to the USB-Serial/JTAG FIFO
+  through ESP-IDF's default (driverless) path, which drops output while no
   host reads it; the first line of a capture can be a leftover from the
-  previous run.
+  previous run. On the board, monitors with COM5 open also received nothing
+  for 10 to 16 s three times in about 8 minutes of logging, while the board
+  kept running; in one of them `uptime_ms` gained 5 ms, consistent with a write
+  timing out on the board. The cause is not known. ESP-IDF's interrupt-driven
+  USB-Serial/JTAG driver (`usb_serial_jtag_driver_install`) is the candidate
+  fix, not yet tried.

@@ -12,8 +12,14 @@ new file under [hardware-validation/](hardware-validation/).
 3. Change `pattern` in `cmd/blink/main.mbt` (for example add a fourth
    flash and shorten the last pause), `just flash blink`: the LED follows the
    new pattern.
-4. Press RESET, then unplug and replug USB: the pattern resumes and the log
-   restarts at `cycle 0`.
+4. Press RESET (the button marked R; not B, BOOT), then unplug and replug USB.
+   Each time the LED stays dark while RESET is held or USB is out, and the
+   pattern resumes within a few seconds. Both also reset the chip's
+   USB-Serial/JTAG, so COM5 disappears and returns (about 3 s after a RESET
+   press) and the monitor has to be reopened. Output printed before it is
+   reopened is lost, so the `blink:` line can be missing and the first `cycle`
+   line seen may not be `cycle 0`; its `uptime_ms` is small (under about
+   10000) and the cycle numbers start again from there.
 5. Leave it running for 10 minutes: no reboot, no watchdog message,
    `free_heap` the same on every line.
 6. `just flash hello`, open the monitor, press RESET: the log contains
@@ -22,3 +28,7 @@ new file under [hardware-validation/](hardware-validation/).
 GPIO21 is also the chip select of the Sense board's microSD slot. With a card
 inserted, the LED lighting (pin low) selects the card; nothing clocks the SPI
 bus, so it should be harmless, but leave the slot empty while testing.
+
+The red LED next to the buttons is the battery charge indicator, not driven by
+the firmware. With no battery connected it lights when USB is plugged in and
+goes off after about 30 seconds (Seeed's getting-started guide).

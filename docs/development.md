@@ -69,16 +69,22 @@ After `just flash-prepare blink`, in PowerShell:
 ```powershell
 cd $env:USERPROFILE\esp32-flash\blink
 python -m esptool --chip esp32s3 -p COM5 -b 460800 --before default-reset --after hard-reset write-flash '@flash_args'
-python -m serial.tools.miniterm COM5 115200
+python -m serial.tools.miniterm COM5 115200 --dtr 0 --rts 0
 ```
 
 Quote `'@flash_args'`: unquoted `@` is PowerShell's splatting operator.
 esptool 5.7 prints deprecation warnings for the underscore option names in
 ESP-IDF 5.4.1's `flash_args` (`--flash_mode` and so on); they are accepted.
 
+pyserial, and so miniterm, raises DTR and RTS when it opens a port unless told
+otherwise, and closing a port opened that way resets the board (the USB
+line-state reset esptool uses). With `--dtr 0 --rts 0`, as `just monitor`
+passes, opening and closing the monitor leaves the board running.
+
 The USB-Serial/JTAG console drops output while no terminal reads it, so to see
 `cmd/hello`'s output open the monitor first and then press the board's RESET
-button (or toggle RTS, which is what esptool's hard reset does).
+button. A RESET press or USB replug makes COM5 disappear for a few seconds;
+miniterm does not reconnect, so start it again.
 
 ## CI
 

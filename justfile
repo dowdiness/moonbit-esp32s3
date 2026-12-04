@@ -134,6 +134,7 @@ flash program="blink" port="COM5": (flash-prepare program)
     read -r chip before after < <(python -c 'import json,sys; a=json.load(open(sys.argv[1]))["extra_esptool_args"]; print(a["chip"], a["before"], a["after"])' "$dest/flasher_args.json")
     powershell.exe -NoProfile -Command "Set-Location -LiteralPath '$(wslpath -w "$dest")'; python -m esptool --chip $chip -p {{ port }} -b 460800 --before $before --after $after write-flash '@flash_args'; exit \$LASTEXITCODE"
 
-# Serial monitor on PORT through Windows pyserial (exit with Ctrl-]).
+# Serial monitor on PORT through Windows pyserial (exit with Ctrl-]). DTR and
+# RTS stay low: closing a port opened with them high resets the board.
 monitor port="COM5":
-    powershell.exe -NoProfile -Command "python -m serial.tools.miniterm {{ port }} 115200"
+    powershell.exe -NoProfile -Command "python -m serial.tools.miniterm {{ port }} 115200 --dtr 0 --rts 0"
