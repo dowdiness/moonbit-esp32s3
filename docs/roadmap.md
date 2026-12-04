@@ -9,10 +9,20 @@ What has not been verified yet, and how this project relates to Sapling.
   `CONFIG_SPIRAM_USE_MALLOC`, newlib `malloc`, and so MoonBit objects, could
   land in PSRAM; whether that is acceptable for audio buffers (cache misses,
   DMA capability) is open.
-- **I2S and DMA**, **real-time audio**, **moondsp on Xtensa**: not attempted.
-  The `Float` and `-ffp-contract=off` checks in
-  [Constraints](architecture.md#constraints) are the only DSP-relevant
-  evidence so far.
+- **Sound.** I2S output, moondsp and their timing are measured on the board
+  ([record](hardware-validation/xiao-esp32s3-2026-12-05-audio.md)) but no
+  amplifier was connected: listening tests per [audio.md](audio.md) are next.
+- **DSP headroom.** moondsp is `Double` throughout, and `Double` is software
+  on this chip: one sine voice takes 60% of a 48 kHz block at 240 MHz.
+  Options, each needing measurement first: a `Float` path in moondsp for the
+  hot oscillators (the same polynomial sine is 15× faster in `Float`);
+  table or polynomial sines instead of libm `sin`; control-rate modulation
+  (the demo's LFO already is); 32 kHz or lower rates. A fix in core's
+  `@math.sinf`, which allocates on every call, would make `Float` libm sines
+  usable.
+- **Audio while the console is closed.** `println` is queued to a task on the
+  second core; whether closing the monitor mid-playback causes a dropout is
+  untested.
 - **Wi-Fi alongside MoonBit**: not attempted. Wi-Fi runs its own tasks; MoonBit
   stays in the main task (see "One MoonBit task" in
   [Constraints](architecture.md#constraints)).

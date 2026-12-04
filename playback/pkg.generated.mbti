@@ -1,0 +1,25 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moonbit-esp32s3/playback"
+
+import {
+  "dowdiness/moonbit-esp32s3/i2s",
+  "dowdiness/moonbit-esp32s3/pcm",
+  "dowdiness/moonbit-esp32s3/perf",
+}
+
+// Values
+pub fn elapsed_us(Int64) -> Int32
+
+pub fn print_config(@i2s.Config, String) -> Unit
+
+pub fn run(@i2s.Running, @pcm.StereoBlock, fill~ : (@pcm.StereoBlock) -> Unit, stages? : Array[(String, @perf.Timing)], windows? : Int32?) -> Unit raise @i2s.I2sError
+
+pub fn window_blocks(@i2s.Config) -> Int32
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

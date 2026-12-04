@@ -22,6 +22,12 @@ usual. In every shell, source `export.sh` from the ESP-IDF checkout (it sets
 just doctor
 ```
 
+The moondsp examples need the moondsp submodule:
+
+```sh
+git submodule update --init
+```
+
 Once, in such a shell, for `just test`:
 
 ```sh
@@ -42,17 +48,22 @@ nothing when the tools are present and registers the new path, without which
 ## Commands
 
 ```sh
-just build [hello|blink]          # firmware in _build/esp/<program>
-just size [hello|blink]           # memory use by region
+just build [program]              # firmware in _build/esp/<program>
+just size [program]               # memory use by region
 just test                         # moon test, then cmd/hello in QEMU with its checks
-just qemu [hello|blink]           # run in QEMU until Ctrl-C
+just qemu [program]               # run in QEMU until Ctrl-C
 just clean                        # rm -rf _build
 just flash-prepare [program]      # copy images + flash_args to the Windows flash dir
 just flash [program] [COM5]       # flash-prepare, then Windows esptool write-flash
 just monitor [COM5]               # Windows pyserial miniterm (exit: Ctrl-])
 ```
 
-The default program is `blink`. The flash directory is
+`program` is a package under `cmd/` (`hello`, `blink`, `audio_tone`) or a
+path with a `/` (`examples/moondsp/demo`, `examples/moondsp/bench`). The
+default is `blink`. Build directories and flash directories use the path with
+`/` replaced by `-`, as in `_build/esp/examples-moondsp-demo`.
+
+The flash directory is
 `%USERPROFILE%\esp32-flash\<program>`, or `$ESP32_FLASH_DIR/<program>` when
 that is set (a WSL path). `flash-prepare` copies ESP-IDF's `flash_args` and
 `flasher_args.json` together with exactly the files `flash_args` lists, so
@@ -61,6 +72,19 @@ reset modes from `flasher_args.json`.
 
 Only one program can hold the COM port: close miniterm (or any monitor) before
 `just flash`, otherwise esptool fails to open the port and nothing is written.
+
+A build directory keeps the `sdkconfig` it was configured with. After changing
+`firmware/sdkconfig.defaults` or `sdkconfig.qemu`, delete
+`_build/esp/*/sdkconfig` and `_build/qemu/*/sdkconfig` (or `just clean`).
+
+## The moondsp examples
+
+`examples/moondsp` is a separate module, so this module does not depend on
+moondsp. Its `moon.work` joins it with this module and the moondsp submodule
+at `third_party/moondsp`; run `moon check` and `moon test` inside
+`examples/moondsp` (`moon test` there also runs moondsp's own tests). Its
+programs reuse this module's firmware: `just build examples/moondsp/demo`
+generates C for that package and links it with the same ESP-IDF glue.
 
 ## Flashing by hand from Windows
 
@@ -90,11 +114,15 @@ miniterm does not reconnect, so start it again.
 
 `.github/workflows/ci.yml` runs on every push and pull request:
 
-- **MoonBit on the host:** `moon check` and `moon test`. Run
-  `moon info && moon fmt` locally before committing: CI's MoonBit version is
-  not pinned, so a diff there would compare toolchains, not code.
+- **MoonBit on the host:** `moon check` and `moon test` here and in
+  `examples/moondsp`. Run `moon info && moon fmt` locally before committing:
+  CI's MoonBit version is not pinned, so a diff there would compare
+  toolchains, not code.
 - **Firmware and QEMU** in the `espressif/idf:v5.4.1` container: `just doctor`,
-  `just build hello`, `just build blink`, `just size blink`, `just qemu-check`.
+  `just build` for `hello`, `blink`, `audio_tone`, `examples/moondsp/demo`
+  and `examples/moondsp/bench`, `just size blink`, `just qemu-check`. QEMU's
+  ESP32-S3 has no I2S device, so the audio programs are built but not run
+  there.
 
 The MoonBit installer always installs the latest release, so CI can break when
 MoonBit changes; both jobs print `moon version --all`.

@@ -1,0 +1,12 @@
+import {
+  "dowdiness/moonbit-esp32s3/esp",
+  "dowdiness/moonbit-esp32s3/i2s",
+  "dowdiness/moonbit-esp32s3/pcm",
+  "dowdiness/moonbit-esp32s3/perf",
+}
+
+import {
+  "moonbitlang/quickcheck" @qc,
+} for "test"
+
+supported_targets = "+native"

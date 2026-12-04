@@ -16,6 +16,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
+        with:
+          submodules: true
 
       - name: Set up MoonBit
         run: |
@@ -32,6 +34,14 @@ jobs:
       - name: Test
         run: moon test
 
+      # A separate module joined with this one and the moondsp submodule; its
+      # moon test also runs moondsp's tests.
+      - name: Check and test examples/moondsp
+        working-directory: examples/moondsp
+        run: |
+          moon check
+          moon test
+
   firmware:
     name: Firmware (ESP-IDF v5.4.1) and QEMU
     runs-on: ubuntu-latest
@@ -45,6 +55,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
+        with:
+          submodules: true
 
       - name: Set up MoonBit and just
         run: |
@@ -66,6 +78,14 @@ jobs:
           just build hello
           just build blink
           just size blink
+
+      # QEMU's ESP32-S3 has no I2S device: the audio programs are built only.
+      - name: Build the audio programs
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          just build audio_tone
+          just build examples/moondsp/demo
+          just build examples/moondsp/bench
 
       - name: Run cmd/hello in QEMU
         run: |

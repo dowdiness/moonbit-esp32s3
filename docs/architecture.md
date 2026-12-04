@@ -6,13 +6,22 @@ How a MoonBit program becomes ESP32-S3 firmware, and what that design implies.
 
 ```text
 cmd/hello, cmd/blink     MoonBit executable packages (one firmware each)
+cmd/audio_tone           440 Hz table tone through the MAX98357A
 esp/                     MoonBit bindings to ESP-IDF
-  esp.mbt                  OutputPin, sleep_ms, uptime_us, random, free_heap, min_free_heap
+  esp.mbt                  OutputPin, sleep_ms, uptime_us, random, heap and MoonBit allocation statistics
   esp_idf.c                their ESP-IDF implementation (compiled into the firmware)
   host_stub.c              host definitions, so `moon build`/`moon test` link; they abort if called
+pcm/                     16-bit stereo blocks and Double/Float to PCM conversion (pure, host-tested)
+i2s/                     I2S output: Config, Stopped/Running, write, Stats
+  esp_idf.c                ESP-IDF std-mode I2S channel (C); host_stub.c for the host
+perf/                    Timing: mean, max, percentiles, budget overruns, allocation-free
+playback/                the measured playback loop and its once-a-second report
+board/                   pin assignments of external hardware (MAX98357A)
 selftest/                pure MoonBit computations + REFERENCE_REPORT, tested on the host
+examples/moondsp/        separate module using moondsp (tone/, demo/, bench/)
+third_party/moondsp      git submodule, used only by examples/moondsp
 firmware/                ESP-IDF project
-  CMakeLists.txt           pins ESP-IDF 5.4.1; MOONBIT_PROGRAM selects cmd/<program>
+  CMakeLists.txt           pins ESP-IDF 5.4.1; MOONBIT_PROGRAM selects the program package
   sdkconfig.defaults       the whole configuration (sdkconfig lives in the build directory)
   sdkconfig.qemu           overlay for QEMU: UART0 console
   main/app_main.c          app_main -> MoonBit's generated C main()
@@ -20,6 +29,7 @@ firmware/                ESP-IDF project
     project_include.cmake    finds moon, MOONBIT_C_OPTIONS, moonbit_add_program()
     generate_c.cmake         runs `moon build`, copies the generated C into the build directory
     moonbit_port.c           moonbit_runtime_init, moonbit_rt_get_random, moonbit_panic, moonbit_println, moonbit_eprintln
+    moonbit_alloc.c          counting malloc/free for MoonBit objects
 justfile                 doctor, build, size, test, qemu, clean, flash-prepare, flash, monitor
 .github/workflows/ci.yml host tests; firmware build and QEMU run in espressif/idf:v5.4.1
 docs/                    this documentation; hardware-validation/ holds dated board and QEMU records
@@ -61,6 +71,12 @@ flowchart LR
 - **Allocator.** `MOONBIT_ALLOCATOR` stays at the header default,
   `MOONBIT_ALLOCATOR_SYSTEM`: MoonBit objects come from ESP-IDF's heap via
   newlib `malloc`/`free`. `MOONBIT_TRIAL_DELETION` stays 0 (no cycle collector).
+  The generated C and `runtime.c` are compiled with `-Dmalloc=moonbit_esp32s3_malloc
+  -Dfree=moonbit_esp32s3_free` (`MOONBIT_C_DEFINITIONS`), so
+  `moonbit_alloc.c` counts MoonBit's allocations and live bytes
+  (`heap_caps_get_allocated_size`) without touching either file; ESP-IDF and
+  hand-written C allocate uncounted. `@esp.moonbit_allocations()` lets a loop
+  check that it allocates nothing.
 - **Flags.** `moon build --dry-run` shows that moon compiles MoonBit C with
   `-fwrapv -fno-strict-aliasing -ffp-contract=off -O2`. The generated C and
   `runtime.c` get the first three (`MOONBIT_C_OPTIONS`);
@@ -76,28 +92,96 @@ flowchart LR
   executable). It runs on every build; moon skips unchanged work and the copy
   only touches the C file when its content changed.
 - **Console.** `CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG`: the board's USB-C port is
-  the chip's USB-Serial/JTAG, which Windows shows as a COM port.
+  the chip's USB-Serial/JTAG, which Windows shows as a COM port. `println`
+  does not write to it directly: it queues the UTF-8 line in an 8 KB FreeRTOS
+  stream buffer, and a task on the second core (`moonbit_console`) writes the
+  buffer to stdout. Writing directly waits for the console's 64-byte FIFO,
+  and ESP-IDF's driverless path waits up to 50 ms for a host that stopped
+  reading before it starts dropping output: a stall the audio loop cannot
+  absorb (that it happens when a monitor closes is an inference from the
+  ESP-IDF source, not observed). Queued, printing a 400-byte report takes
+  0.15 ms at 240 MHz. A line that does not fit is dropped whole and the
+  console task prints `[console: N bytes dropped]`. `eprintln` (used by
+  `abort`), `moonbit_panic` and `app_main` after MoonBit returns wait up to
+  500 ms for the queue to drain, so output before an error is neither lost
+  nor reordered. ESP-IDF's interrupt-driven USB-Serial/JTAG driver was tried
+  first and made a report slower (5 ms instead of 1.6 ms): its VFS layer
+  sends one byte per ring-buffer call.
 - **Ticks.** `CONFIG_FREERTOS_HZ=1000`, so `sleep_ms(n)` is `vTaskDelay(n)`;
   `esp_idf.c` fails to compile if the tick is anything else. With the ESP-IDF
   default of 100 Hz, delays under 10 ms would round down to zero.
+- **Clock.** `CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y` instead of ESP-IDF's
+  160 MHz: every measured DSP cost dropped by the clock ratio (1.5×), which
+  took moondsp's 48 kHz demo from 93% to 62% of its block time.
 - **Stack.** `CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192`; `cmd/hello` leaves
   7076 bytes unused on the board, so it uses about 1.1 KB.
+
+## Audio output
+
+```mermaid
+flowchart LR
+  fill[MoonBit: fill StereoBlock] --> write["Running::write (MoonBit)"]
+  write -->|i2s_channel_write: copy| dma[ESP-IDF DMA buffers]
+  dma --> i2s[I2S0 TX] --> amp[MAX98357A]
+  isr[C callbacks in ISR: on_sent, on_send_q_ovf] -.counts.-> stats[Stats]
+```
+
+- **Packages.** `pcm` knows 16-bit samples and nothing about hardware;
+  `i2s` knows clocks, pins and DMA and nothing about music; `perf` and
+  `playback` measure; DSP lives in the program (moondsp in
+  `examples/moondsp`). This module does not depend on moondsp.
+- **API.** `@i2s.Config(sample_rate~, block_frames~, pins~, port?, dma_blocks?)`
+  validates (`ConfigError`); `config.open()` gives a `Stopped` channel,
+  `start()` a `Running` one, `write(block)` blocks until the block is copied,
+  `stop()` returns `Stopped`, `close()` releases the channel. Driver failures
+  are `I2sError::Driver(op, esp_err)`; a handle used after `stop`/`close`
+  raises `WrongState`; a channel garbage-collected while open is released by
+  its finalizer.
+- **Format.** Philips I2S, 16-bit, stereo, interleaved L/R
+  (`I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG`), BCLK = 32 × sample rate, no MCLK
+  output; ESP-IDF's new `driver/i2s_std.h` only.
+- **Ownership.** `i2s_channel_write` copies the block into ESP-IDF's DMA
+  buffers, so DMA never reads MoonBit memory: blocks are ordinary MoonBit
+  arrays, reusable as soon as `write` returns, and need not be DMA-capable.
+  One DMA buffer holds one block (`dma_frame_num = block_frames`,
+  `dma_desc_num = dma_blocks`, 4 by default): latency is
+  `dma_blocks × block_frames / sample_rate`, 10.7 ms at 48 kHz/128.
+- **Underflow.** With `auto_clear_after_cb` a buffer that was sent and not
+  refilled plays as silence. `on_sent` counts DMA buffers sent and
+  `on_send_q_ovf` counts sends with no fresh buffer queued; both callbacks run
+  in the ISR, are C and only increment counters. `Stats` reports them with
+  writes, timeouts and write durations.
+- **No MoonBit in callbacks.** MoonBit runs only in the main task; the
+  playback loop blocks in `write` while DMA is busy, which is also its pacing.
+- **QEMU** has no I2S device on the ESP32-S3: `just qemu audio_tone` hangs
+  after opening the channel. The audio programs are built in CI and run only
+  on the board.
+
+Measurements and their meaning are in [audio.md](audio.md).
 
 ## Constraints
 
 - **One MoonBit task.** The runtime's reference counts are not atomic. MoonBit
   code must run in a single FreeRTOS task and never in an ISR or a driver
-  callback; C must hand data to it (queues, ring buffers). This shapes the
-  future I2S design: the DMA/ISR side stays in C, and MoonBit pulls blocks.
+  callback; C must hand data to it (queues, ring buffers). The I2S output
+  follows this: DMA and its callbacks stay in C, and MoonBit pushes blocks
+  from the main task.
 - **C glue of dependency packages.** moon compiles a package's
-  `native-stub` C only for the host. For the firmware, `firmware/main/CMakeLists.txt`
-  lists `esp/esp_idf.c` itself. Firmware importing ESP-bound packages from
-  another module needs that module's ESP-IDF C as well; nothing in moon
-  reports it, so today it must be listed by hand.
+  `native-stub` C only for the host. For the firmware,
+  `firmware/main/CMakeLists.txt` lists `esp/esp_idf.c` and `i2s/esp_idf.c`
+  itself. Firmware importing ESP-bound packages from another module needs
+  that module's ESP-IDF C as well; nothing in moon reports it, so today it
+  must be listed by hand. `examples/moondsp` avoids it: moondsp is pure
+  MoonBit, and all ESP-IDF C comes from this module.
 - **Double is software floating point.** The ESP32-S3 FPU is single
-  precision. `report` (about 1,100 `Double` divisions plus 100 to 355 `Float`
-  steps) takes 6.4 ms at 160 MHz; that it is dominated by the `Double` part is
-  an inference, not measured. Audio code should use `Float`.
+  precision. The same degree-9 polynomial sine costs 7.3 µs per sample in
+  `Double` and 0.48 µs in `Float` at 240 MHz (15×); moondsp's `Double`
+  oscillator, through libm `sin`, costs 10.8 µs per sample, half of the
+  20.8 µs a 48 kHz sample allows. Converting a `Double` sample to 16-bit
+  costs 1.6 µs per stereo frame, a `Float` one 0.35 µs.
+- **core's `@math.sinf` allocates.** Its argument reduction returns a tuple,
+  one MoonBit allocation per call (moonc v0.10.21): 48,000 allocations per
+  second for one 48 kHz voice.
 - **`-ffp-contract=off` matters on this chip.** The S3 FPU has fused
   multiply-add; without the flag GCC may fuse `y + c * (x - y)` and `Float`
   results would differ from the host. `selftest.one_pole_step` and
@@ -106,13 +190,11 @@ flowchart LR
   and reboots, so a MoonBit `abort` at startup becomes a reboot loop.
 - **`esp_random` without RF is pseudo-random** (ESP-IDF documentation). It seeds
   MoonBit's hash tables, which is enough; it is not a key source.
-- **Lost console output.** The console writes to the USB-Serial/JTAG FIFO
+- **Lost console output.** The console task writes to the USB-Serial/JTAG FIFO
   through ESP-IDF's default (driverless) path, which drops output while no
   host reads it; the first line of a capture can be a leftover from the
   previous run. On the board, monitors with COM5 open also received nothing
   for 10 to 16 s three times in about 19 minutes of logging (none in one
   unbroken 11-minute capture), while the board kept running; in one of them
-  `uptime_ms` gained 5 ms, consistent with a write
-  timing out on the board. The cause is not known. ESP-IDF's interrupt-driven
-  USB-Serial/JTAG driver (`usb_serial_jtag_driver_install`) is the candidate
-  fix, not yet tried.
+  `uptime_ms` gained 5 ms, consistent with a write timing out on the board.
+  The cause is not known.

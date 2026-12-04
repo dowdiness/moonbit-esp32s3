@@ -1,0 +1,13 @@
+import {
+  "dowdiness/moonbit-esp32s3/pcm",
+}
+
+import {
+  "moonbitlang/quickcheck" @qc,
+} for "test"
+
+supported_targets = "+native"
+
+options(
+  "native-stub": [ "host_stub.c" ],
+)

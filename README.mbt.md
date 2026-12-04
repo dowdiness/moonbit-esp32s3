@@ -33,7 +33,16 @@ Working on a real board (2026-12-04):
 - The same `cmd/hello` checks run on an emulated ESP32-S3 (QEMU) in CI, so most
   changes can be tested without a board.
 
-Not yet tried: PSRAM, I2S audio, Wi-Fi. See the [roadmap](docs/roadmap.md).
+Audio (2026-12-05), measured on the board without a speaker attached:
+
+- `cmd/audio_tone` and `examples/moondsp/demo` stream 48 kHz 16-bit stereo
+  over I2S for a MAX98357A amplifier with no DMA underflow (demo: 10
+  minutes) and no MoonBit allocation per block.
+- One moondsp sine voice takes 60% of the CPU time at 48 kHz: moondsp
+  computes in `Double`, which the ESP32-S3 runs in software.
+- Not yet listened to: wire the amplifier as in [docs/audio.md](docs/audio.md).
+
+Not yet tried: PSRAM, Wi-Fi. See the [roadmap](docs/roadmap.md).
 
 ## Quick start
 
@@ -60,15 +69,18 @@ Every command and setup detail is in [docs/development.md](docs/development.md).
 2. `just build <name>`, then `just flash <name>`.
 
 The `esp` package offers GPIO output, millisecond sleep, uptime, random numbers
-and heap statistics. MoonBit code runs in a single FreeRTOS task; read
+and heap statistics; `i2s` and `pcm` play audio. MoonBit code runs in a single FreeRTOS task; read
 [docs/architecture.md](docs/architecture.md) before adding bindings.
 
 ## Repository
 
 | Path | Contents |
 | --- | --- |
-| `cmd/` | example programs (`hello`, `blink`) |
+| `cmd/` | example programs (`hello`, `blink`, `audio_tone`) |
 | `esp/` | MoonBit bindings to ESP-IDF |
+| `i2s/`, `pcm/` | I2S audio output and 16-bit PCM blocks |
+| `perf/`, `playback/`, `board/` | timing statistics, the measured playback loop, pin assignments |
+| `examples/moondsp/` | separate module: moondsp demo and benchmark |
 | `selftest/` | computations the firmware compares against the host |
 | `firmware/` | ESP-IDF project and the MoonBit runtime component |
 | `docs/` | documentation and board test records |
@@ -77,6 +89,7 @@ and heap statistics. MoonBit code runs in a single FreeRTOS task; read
 
 - [Development](docs/development.md): setup, commands, flashing, CI
 - [Architecture](docs/architecture.md): how the build and runtime fit together, and their constraints
+- [Audio](docs/audio.md): wiring the MAX98357A, testing, reading the playback reports
 - [Board checklist](docs/board-checklist.md): what to check by hand on a board
 - [Hardware validation](docs/hardware-validation/): dated test records
 - [Roadmap](docs/roadmap.md): open questions and the plan for Sapling

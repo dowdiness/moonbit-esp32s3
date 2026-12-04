@@ -14,6 +14,9 @@ endif()
 # Float/Double results IEEE-exact (no fused multiply-add on the S3's FPU).
 set(MOONBIT_C_OPTIONS -fwrapv -fno-strict-aliasing -ffp-contract=off)
 
+# MoonBit's allocations, and only those, go through moonbit_alloc.c's counters.
+set(MOONBIT_C_DEFINITIONS malloc=moonbit_esp32s3_malloc free=moonbit_esp32s3_free)
+
 set(MOONBIT_GENERATE_C_SCRIPT "${CMAKE_CURRENT_LIST_DIR}/generate_c.cmake")
 
 # moonbit_add_program(<target> PACKAGE_DIR <dir>)
@@ -41,6 +44,8 @@ function(moonbit_add_program target)
   target_sources(${target} PRIVATE "${generated_c}")
   # The generated C is compiler output: -w as under `moon build`, which passes no
   # warning flags, instead of ESP-IDF's -Wall -Wextra -Werror.
-  set_source_files_properties("${generated_c}" PROPERTIES COMPILE_OPTIONS "${MOONBIT_C_OPTIONS};-w")
+  set_source_files_properties("${generated_c}" PROPERTIES
+    COMPILE_OPTIONS "${MOONBIT_C_OPTIONS};-w"
+    COMPILE_DEFINITIONS "${MOONBIT_C_DEFINITIONS}")
   add_dependencies(${target} moonbit_generate_c)
 endfunction()

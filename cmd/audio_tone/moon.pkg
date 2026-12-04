@@ -1,0 +1,11 @@
+import {
+  "dowdiness/moonbit-esp32s3/board",
+  "dowdiness/moonbit-esp32s3/i2s",
+  "dowdiness/moonbit-esp32s3/pcm",
+  "dowdiness/moonbit-esp32s3/playback",
+  "moonbitlang/core/math",
+}
+
+supported_targets = "+native"
+
+pkgtype(kind: "executable")

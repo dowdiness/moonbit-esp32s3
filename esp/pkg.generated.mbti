@@ -6,6 +6,12 @@ pub fn free_heap() -> UInt32
 
 pub fn min_free_heap() -> UInt32
 
+pub fn moonbit_allocations() -> Int64
+
+pub fn moonbit_heap_live_bytes() -> Int32
+
+pub fn moonbit_heap_peak_bytes() -> Int32
+
 pub fn random() -> UInt32
 
 pub fn sleep_ms(Int32) -> Unit

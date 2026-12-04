@@ -70,3 +70,16 @@ pub extern "c" fn free_heap() -> UInt32 = "esp_get_free_heap_size"
 ///|
 /// The lowest `free_heap` since boot (`esp_get_minimum_free_heap_size`).
 pub extern "c" fn min_free_heap() -> UInt32 = "esp_get_minimum_free_heap_size"
+
+///|
+/// MoonBit allocations since boot. Only the MoonBit runtime's allocations are
+/// counted (firmware/components/moonbit/moonbit_alloc.c), not ESP-IDF's.
+pub extern "c" fn moonbit_allocations() -> Int64 = "moonbit_esp32s3_allocations"
+
+///|
+/// Bytes of MoonBit objects alive now, as allocated block sizes.
+pub extern "c" fn moonbit_heap_live_bytes() -> Int32 = "moonbit_esp32s3_heap_live_bytes"
+
+///|
+/// The most `moonbit_heap_live_bytes` has been since boot.
+pub extern "c" fn moonbit_heap_peak_bytes() -> Int32 = "moonbit_esp32s3_heap_peak_bytes"

@@ -1,8 +1,9 @@
 # MoonBit on the Seeed Studio XIAO ESP32-S3.
 #
 # Run from a shell where ESP-IDF v5.4.1 is exported (`. <esp-idf checkout>/export.sh`)
-# and `moon` is on PATH. PROGRAM names a package under cmd/ (hello, blink).
-# Firmware for cmd/<program> builds in _build/esp/<program>.
+# and `moon` is on PATH. PROGRAM is a package under cmd/ by name (hello, blink,
+# audio_tone) or any executable package by path (examples/moondsp/demo).
+# Firmware builds in _build/esp/<program>, with / in a path replaced by -.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
@@ -50,13 +51,14 @@ doctor:
     command -v qemu-system-xtensa >/dev/null || echo "just test needs QEMU: python \$IDF_PATH/tools/idf_tools.py install qemu-xtensa"
     exit $status
 
-# Build firmware for cmd/<program>.
+# Build firmware for PROGRAM.
 build program="blink":
-    idf.py -C firmware -B _build/esp/{{ program }} -DMOONBIT_PROGRAM=cmd/{{ program }} build
+    idf.py -C firmware -B _build/esp/{{ replace(program, "/", "-") }} \
+      -DMOONBIT_PROGRAM={{ if program =~ "/" { program } else { "cmd/" + program } }} build
 
 # Firmware size by memory region.
 size program="blink": (build program)
-    idf.py -C firmware -B _build/esp/{{ program }} size
+    idf.py -C firmware -B _build/esp/{{ replace(program, "/", "-") }} size
 
 # Host tests, then cmd/hello on an emulated ESP32-S3 (QEMU), checked line by line.
 test:
@@ -92,20 +94,22 @@ qemu-check:
     grep -q '^heap check: OK' "$log" || fail "heap check did not pass"
     echo "QEMU: cmd/hello passed"
 
-# Run cmd/<program> in QEMU until Ctrl-C (GPIO has no visible effect there).
+# Run PROGRAM in QEMU until Ctrl-C. QEMU emulates neither GPIO output you can
+# see nor I2S: audio programs stop at their first write.
 qemu program="hello":
-    idf.py -C firmware -B _build/qemu/{{ program }} -DMOONBIT_PROGRAM=cmd/{{ program }} \
+    idf.py -C firmware -B _build/qemu/{{ replace(program, "/", "-") }} \
+      -DMOONBIT_PROGRAM={{ if program =~ "/" { program } else { "cmd/" + program } }} \
       "-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.qemu" qemu
 
 # Remove every build output (MoonBit, ESP-IDF, QEMU).
 clean:
     rm -rf _build
 
-# Copy cmd/<program>'s flash images and ESP-IDF's flash_args to <flash dir>/<program>.
+# Copy PROGRAM's flash images and ESP-IDF's flash_args to <flash dir>/<program>.
 flash-prepare program="blink": (build program)
     #!/usr/bin/env bash
     set -euo pipefail
-    build=_build/esp/{{ program }}
+    build=_build/esp/{{ replace(program, "/", "-") }}
     dest=$(just _flash-dest {{ program }})
     rm -rf "$dest"
     mkdir -p "$dest"
@@ -123,9 +127,9 @@ _flash-dest program:
       profile=$(powershell.exe -NoProfile -Command '$env:USERPROFILE' | tr -d '\r')
       base="$(wslpath -u "$profile")/esp32-flash"
     fi
-    echo "$base/{{ program }}"
+    echo "$base/{{ replace(program, "/", "-") }}"
 
-# Flash cmd/<program> from Windows with esptool. Close any serial monitor on PORT first.
+# Flash PROGRAM from Windows with esptool. Close any serial monitor on PORT first.
 flash program="blink" port="COM5": (flash-prepare program)
     #!/usr/bin/env bash
     set -euo pipefail

@@ -1,0 +1,9 @@
+import {
+  "dowdiness/moonbit-esp32s3/pcm",
+  "dowdiness/moondsp/dsp",
+  "moonbitlang/core/math",
+}
+
+import {
+  "moonbitlang/quickcheck" @qc,
+} for "test"

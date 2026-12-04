@@ -1,0 +1,55 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moonbit-esp32s3-moondsp/tone"
+
+import {
+  "dowdiness/moonbit-esp32s3/pcm",
+  "dowdiness/moondsp/dsp",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const GAIN : Double = 0.05
+
+pub const SECTION_SECONDS : Int32 = 4
+
+pub fn section_at(Double) -> Section
+
+pub fn write_mono(@pcm.StereoBlock, @dsp.AudioBuffer, Double) -> Unit
+
+// Errors
+
+// Types and methods
+pub struct BlockSine {
+  // private fields
+}
+pub fn BlockSine::BlockSine(@dsp.DspContext, Double) -> Self
+pub fn BlockSine::buffer(Self) -> @dsp.AudioBuffer
+pub fn BlockSine::render(Self) -> Unit
+
+pub struct Demo {
+  // private fields
+}
+pub fn Demo::Demo(@dsp.DspContext) -> Self
+pub fn Demo::buffer(Self) -> @dsp.AudioBuffer
+pub fn Demo::render(Self) -> Unit
+pub fn Demo::seconds(Self) -> Double
+
+pub struct GlideSine {
+  // private fields
+}
+pub fn GlideSine::GlideSine(@dsp.DspContext, Double) -> Self
+pub fn GlideSine::buffer(Self) -> @dsp.AudioBuffer
+pub fn GlideSine::render(Self) -> Unit
+pub fn GlideSine::retarget(Self, Double) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Section {
+  Vibrato
+  Waveforms
+  Chord
+  Arpeggio
+}
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,91 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moonbit-esp32s3/i2s"
+
+import {
+  "dowdiness/moonbit-esp32s3/pcm",
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ConfigError {
+  Port(Int32)
+  SampleRate(Int32)
+  BlockFrames(Int32)
+  DmaBlocks(Int32)
+  PinsNotDistinct(Pins)
+}
+pub impl Show for ConfigError
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror I2sError {
+  WrongState(Operation)
+  Driver(Operation, Int32)
+  BlockSize(expected~ : Int32, actual~ : Int32)
+  Timeout(frames_written~ : Int32, frames~ : Int32)
+}
+pub impl Show for I2sError
+
+// Types and methods
+pub struct Config {
+  // private fields
+}
+pub fn Config::Config(sample_rate~ : Int32, block_frames~ : Int32, pins~ : Pins, port? : Int32, dma_blocks? : Int32) -> Self raise ConfigError
+pub fn Config::block_frames(Self) -> Int32
+pub fn Config::block_us(Self) -> Double
+pub fn Config::dma_blocks(Self) -> Int32
+pub fn Config::new_block(Self) -> @pcm.StereoBlock
+pub fn Config::open(Self) -> Stopped raise I2sError
+pub fn Config::pins(Self) -> Pins
+pub fn Config::port(Self) -> Int32
+pub fn Config::sample_rate(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Operation {
+  Open
+  Start
+  Write
+  Stop
+  Close
+}
+pub impl Show for Operation
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Pins {
+  bclk : Int32
+  ws : Int32
+  dout : Int32
+}
+
+pub struct Running {
+  // private fields
+}
+pub fn Running::config(Self) -> Config
+pub fn Running::stats(Self) -> Stats
+pub fn Running::stop(Self) -> Stopped raise I2sError
+pub fn Running::write(Self, @pcm.StereoBlock) -> Unit raise I2sError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Stats {
+  writes : Int64
+  frames_written : Int64
+  timeouts : Int64
+  partial_writes : Int64
+  write_us_total : Int64
+  write_us_max : Int64
+  dma_buffers_sent : Int64
+  dma_queue_overflows : Int64
+}
+
+pub struct Stopped {
+  // private fields
+}
+pub fn Stopped::close(Self) -> Unit raise I2sError
+pub fn Stopped::config(Self) -> Config
+pub fn Stopped::start(Self) -> Running raise I2sError
+
+// Type aliases
+
+// Traits

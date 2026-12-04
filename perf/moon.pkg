@@ -1,0 +1,7 @@
+import {
+  "moonbitlang/quickcheck" @qc,
+} for "test"
+
+import {
+  "moonbitlang/quickcheck" @qc,
+} for "wbtest"

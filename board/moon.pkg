@@ -1,0 +1,5 @@
+import {
+  "dowdiness/moonbit-esp32s3/i2s",
+}
+
+supported_targets = "+native"

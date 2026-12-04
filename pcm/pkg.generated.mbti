@@ -1,0 +1,27 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moonbit-esp32s3/pcm"
+
+// Values
+pub const FULL_SCALE : Int32 = 32767
+
+pub fn from_double(Double) -> Int16
+
+pub fn from_float(Float) -> Int16
+
+// Errors
+
+// Types and methods
+pub struct StereoBlock {
+  // private fields
+}
+pub fn StereoBlock::StereoBlock(Int32) -> Self
+pub fn StereoBlock::frames(Self) -> Int32
+pub fn StereoBlock::left(Self, Int32) -> Int16
+pub fn StereoBlock::right(Self, Int32) -> Int16
+pub fn StereoBlock::samples(Self) -> FixedArray[Int16]
+pub fn StereoBlock::set(Self, Int32, left~ : Int16, right~ : Int16) -> Unit
+pub fn StereoBlock::set_mono(Self, Int32, Int16) -> Unit
+
+// Type aliases
+
+// Traits

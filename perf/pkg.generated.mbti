@@ -1,0 +1,24 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moonbit-esp32s3/perf"
+
+// Values
+pub const LONGEST_BUCKETED_US : Int32 = 1048575
+
+// Errors
+
+// Types and methods
+pub struct Timing {
+  // private fields
+}
+pub fn Timing::Timing(budget_us~ : Int32) -> Self
+pub fn Timing::add(Self, Int32) -> Unit
+pub fn Timing::count(Self) -> Int32
+pub fn Timing::max(Self) -> Int32
+pub fn Timing::mean(Self) -> Double
+pub fn Timing::over_budget(Self) -> Int32
+pub fn Timing::percentile(Self, Int32) -> Int32
+pub fn Timing::reset(Self) -> Unit
+
+// Type aliases
+
+// Traits
