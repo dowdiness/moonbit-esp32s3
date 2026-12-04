@@ -4,7 +4,7 @@ Record pass or fail for each item, together with `just doctor` output, in a
 new file under [hardware-validation/](hardware-validation/).
 
 1. `just flash blink` ends with `Hard resetting via RTS pin...`, and the serial
-   log shows `blink: GPIO21, 3 flashes per 2 s`, then one `cycle N` line every
+   log shows `blink: GPIO21, 3 flashes per 2000 ms`, then one `cycle N` line every
    2 s.
 2. **LED, by eye:** three short flashes close together, then about 1.5 s dark;
    repeats every 2 s. If you instead see a mostly lit LED with three short dark

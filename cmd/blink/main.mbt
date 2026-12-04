@@ -25,7 +25,9 @@ fn main {
   let led = @esp.OutputPin(LED_PIN, high=true) catch {
     error => abort("GPIO\{LED_PIN} as output: \{error}")
   }
-  println("blink: GPIO\{LED_PIN}, 3 flashes per 2 s")
+  let flashes = pattern.filter(step => step.0).length()
+  let period_ms = pattern.fold(init=0, (total, step) => total + step.1)
+  println("blink: GPIO\{LED_PIN}, \{flashes} flashes per \{period_ms} ms")
   for cycle = 0; ; cycle = cycle + 1 {
     for step in pattern {
       set_led(led, step.0)
