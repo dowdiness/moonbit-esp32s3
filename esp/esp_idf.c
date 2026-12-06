@@ -1,5 +1,5 @@
 // ESP-IDF implementation of the `moonbit_esp32s3_*` functions esp.mbt binds.
-// Compiled into the firmware by firmware/main/CMakeLists.txt.
+// Compiled into the firmware by components/moonbit_esp32s3/CMakeLists.txt.
 #include <stdint.h>
 
 #include "driver/gpio.h"

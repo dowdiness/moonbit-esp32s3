@@ -63,13 +63,15 @@ You can browse and install extra skills here:
   `moon build`; `firmware/` compiles moon's generated C into it.
 
 - Never edit generated C or patch the toolchain's `runtime.c`. OS-dependent
-  runtime functions go in `firmware/components/moonbit/moonbit_port.c`, and only
+  runtime functions go in `components/moonbit/moonbit_port.c`, and only
   when a firmware link needs them.
 
 - ESP-IDF calls are bound in `esp/`: `esp.mbt` declares them,
   `esp_idf.c` implements them for the chip, and `host_stub.c` defines them for
   host links (aborting if called). A new binding needs all three; new C files
-  for the firmware are listed in `firmware/main/CMakeLists.txt`.
+  for the firmware are listed in `components/moonbit_esp32s3/CMakeLists.txt`,
+  and any ESP-IDF component whose C functions are bound directly via
+  `extern "c"` in MoonBit must be listed in `REQUIRES` there.
 
 - MoonBit code runs in one FreeRTOS task (the main task): the runtime's
   reference counts are not atomic. Never call into MoonBit from an ISR, a

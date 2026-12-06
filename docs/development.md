@@ -53,9 +53,8 @@ just size [program]               # memory use by region
 just test                         # moon test, then cmd/hello in QEMU with its checks
 just qemu [program]               # run in QEMU until Ctrl-C
 just clean                        # rm -rf _build
-just flash-prepare [program]      # copy images + flash_args to the Windows flash dir
-just flash [program] [COM5]       # flash-prepare, then Windows esptool write-flash
-just monitor [COM5]               # Windows pyserial miniterm (exit: Ctrl-])
+just flash [program] [port]       # COM*: Windows esptool; otherwise idf.py flash (uses ESPPORT if set)
+just monitor [port]               # serial monitor on PORT or ESPPORT (exit: Ctrl-])
 ```
 
 `program` is a package under `cmd/` (`hello`, `blink`, `audio_tone`) or a
@@ -63,12 +62,12 @@ path with a `/` (`examples/moondsp/demo`, `examples/moondsp/bench`). The
 default is `blink`. Build directories and flash directories use the path with
 `/` replaced by `-`, as in `_build/esp/examples-moondsp-demo`.
 
-The flash directory is
-`%USERPROFILE%\esp32-flash\<program>`, or `$ESP32_FLASH_DIR/<program>` when
-that is set (a WSL path). `flash-prepare` copies ESP-IDF's `flash_args` and
-`flasher_args.json` together with exactly the files `flash_args` lists, so
-offsets and flash settings come only from ESP-IDF; `flash` reads the chip and
-reset modes from `flasher_args.json`.
+For `COM*` ports (WSL2), `just flash` stages `flash_args`, `flasher_args.json` and
+the listed image files into `%USERPROFILE%\esp32-flash\<program>` (or
+`$ESP32_FLASH_DIR/<program>` when set), reads the chip and reset modes from
+`flasher_args.json`, and runs Windows `esptool`. Set `ESPPORT` (for example
+`export ESPPORT=COM5` on WSL2 or `export ESPPORT=/dev/ttyACM0` on Linux) or pass
+the port argument to `just flash` and `just monitor`.
 
 Only one program can hold the COM port: close miniterm (or any monitor) before
 `just flash`, otherwise esptool fails to open the port and nothing is written.
@@ -88,7 +87,16 @@ generates C for that package and links it with the same ESP-IDF glue.
 
 ## Flashing by hand from Windows
 
-After `just flash-prepare blink`, in PowerShell:
+In WSL, build `blink` and copy the files listed in `flash_args` to Windows:
+
+```sh
+just build blink
+dest=/mnt/c/Users/<you>/esp32-flash/blink
+mkdir -p "$dest"
+(cd _build/esp/blink && cp --parents flash_args $(tail -n +2 flash_args | cut -d' ' -f2) "$dest/")
+```
+
+Then in PowerShell:
 
 ```powershell
 cd $env:USERPROFILE\esp32-flash\blink

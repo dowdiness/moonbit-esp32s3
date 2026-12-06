@@ -2,7 +2,7 @@
 
 Run [MoonBit](https://www.moonbitlang.com) native firmware on the Seeed Studio XIAO ESP32-S3 (Sense) with ESP-IDF v5.4.1. This repository verifies the toolchain and bindings on hardware on the way to a reusable ESP32 MoonBit package ([roadmap](docs/roadmap.md)).
 
-MoonBit's native backend emits C, which ESP-IDF compiles alongside the unmodified toolchain `runtime.c` and a five-function port ([`moonbit_port.c`](firmware/components/moonbit/moonbit_port.c)). Pure packages run QuickCheck tests on the host (`moon test`), and `cmd/hello` checks host-identical math and zero leaks in QEMU CI. On the board, `cmd/blink` is 183 KB (ESP-IDF `hello_world`: 195 KB), and 48 kHz stereo I2S streams with zero DMA underflows and zero MoonBit allocations per block.
+MoonBit's native backend emits C, which ESP-IDF compiles alongside the unmodified toolchain `runtime.c` and a five-function port ([`moonbit_port.c`](components/moonbit/moonbit_port.c)). Pure packages run QuickCheck tests on the host (`moon test`), and `cmd/hello` checks host-identical math and zero leaks in QEMU CI. On the board, `cmd/blink` is 183 KB (ESP-IDF `hello_world`: 195 KB), and 48 kHz stereo I2S streams with zero DMA underflows and zero MoonBit allocations per block.
 
 A complete program that flashes the active-low user LED once a second:
 
@@ -35,7 +35,7 @@ Not yet verified: audible playback through a wired MAX98357A ([docs/audio.md](do
 
 ## Quick start
 
-Host tests (`moon test`) need MoonBit alone. Firmware builds and QEMU need ESP-IDF v5.4.1 (`esp32s3`), MoonBit, [just](https://just.systems), and QEMU; `just flash` and `just monitor` run from WSL2 using Windows `esptool` and `pyserial`. Full setup and `examples/moondsp` submodule steps are in [docs/development.md](docs/development.md).
+Host tests (`moon test`) need MoonBit alone. Firmware builds and QEMU need ESP-IDF v5.4.1 (`esp32s3`), MoonBit, [just](https://just.systems), and QEMU; `just flash` and `just monitor` use Windows `esptool`/`pyserial` for `COM*` ports and `idf.py flash`/ESP-IDF `pyserial` otherwise (`ESPPORT` sets the default port). Full setup and `examples/moondsp` submodule steps are in [docs/development.md](docs/development.md).
 
 ```sh
 # Without hardware (host tests + cmd/hello in QEMU)
@@ -43,9 +43,9 @@ Host tests (`moon test`) need MoonBit alone. Firmware builds and QEMU need ESP-I
 just doctor
 just test          # ends with: reference check: OK / heap check: OK / QEMU: cmd/hello passed
 
-# With a XIAO ESP32-S3 board (close any serial monitor first; default port: COM5)
-just flash blink   # or: just flash i2s_selftest (no wiring; keep D3–D5 unconnected)
-just monitor       # exit with Ctrl-]
+# With a XIAO ESP32-S3 board (close any serial monitor first)
+just flash blink COM5   # or set ESPPORT; use i2s_selftest for no-wiring check (keep D3–D5 unconnected)
+just monitor COM5       # exit with Ctrl-]
 ```
 
 To write your own program, copy `cmd/blink` to `cmd/<name>` and run `just build <name>` / `just flash <name>`.
@@ -54,7 +54,7 @@ To write your own program, copy `cmd/blink` to `cmd/<name>` and run `just build 
 
 - **Single FreeRTOS task:** MoonBit refcounts are not atomic; never call MoonBit from ISRs, driver callbacks, or other tasks.
 - **Software `Double`:** ESP32-S3's FPU is single-precision only (one moondsp `Double` sine voice uses 60% CPU at 48 kHz / 240 MHz; polynomial sine is 15× faster in `Float`).
-- **Hardware and QEMU limits:** New ESP-IDF bindings must list `esp_idf.c` in [`firmware/main/CMakeLists.txt`](firmware/main/CMakeLists.txt); QEMU emulates UART0, not GPIO LEDs or I2S.
+- **Hardware and QEMU limits:** New ESP-IDF bindings must list `esp_idf.c` in [`components/moonbit_esp32s3/CMakeLists.txt`](components/moonbit_esp32s3/CMakeLists.txt); QEMU emulates UART0, not GPIO LEDs or I2S.
 
 Full architecture, package layout, and constraints are in [docs/architecture.md](docs/architecture.md).
 

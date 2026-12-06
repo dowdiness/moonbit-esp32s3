@@ -73,7 +73,7 @@ pub extern "c" fn min_free_heap() -> UInt32 = "esp_get_minimum_free_heap_size"
 
 ///|
 /// MoonBit allocations since boot. Only the MoonBit runtime's allocations are
-/// counted (firmware/components/moonbit/moonbit_alloc.c), not ESP-IDF's.
+/// counted (components/moonbit/moonbit_alloc.c), not ESP-IDF's.
 pub extern "c" fn moonbit_allocations() -> Int64 = "moonbit_esp32s3_allocations"
 
 ///|

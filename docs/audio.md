@@ -88,7 +88,8 @@ BCLK runs: ESP-IDF stops both together.
 
 ## Test on the board
 
-Close any serial monitor, then:
+Set `ESPPORT` (for example `export ESPPORT=COM5`) or pass the port to
+`just flash` and `just monitor`. Close any serial monitor, then:
 
 ```sh
 just flash audio_tone

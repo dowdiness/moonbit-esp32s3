@@ -1,7 +1,9 @@
 # Board checklist
 
 Record pass or fail for each item, together with `just doctor` output, in a
-new file under [hardware-validation/](hardware-validation/).
+new file under [hardware-validation/](hardware-validation/). Set `ESPPORT` first
+(for example `export ESPPORT=COM5`) or pass the port to `just flash` and
+`just monitor`.
 
 1. `just flash blink` ends with `Hard resetting via RTS pin...`, and the serial
    log shows `blink: GPIO21, 3 flashes per 2000 ms`, then one `cycle N` line every

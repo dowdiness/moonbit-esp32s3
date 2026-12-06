@@ -12,6 +12,8 @@ set(SDKCONFIG "${CMAKE_BINARY_DIR}/sdkconfig")
 # component in ESP-IDF.
 set(COMPONENTS main)
 
+list(APPEND EXTRA_COMPONENT_DIRS "${MOONBIT_MODULE_DIR}/components")
+
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 
 set(idf_version "${IDF_VERSION_MAJOR}.${IDF_VERSION_MINOR}.${IDF_VERSION_PATCH}")

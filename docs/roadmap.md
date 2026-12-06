@@ -38,7 +38,7 @@ The open question is where the ESP-IDF side lives.
 | Option | Responsibilities | Dependencies | Reuse | Maintenance |
 | --- | --- | --- | --- | --- |
 | 1. ESP32-S3 example/backend inside Sapling (like `pico2h_common`) | Sapling owns an ESP-IDF project, runtime port, bindings | Sapling CI and docs gain ESP-IDF 5.4.1, Xtensa GCC, QEMU | only Sapling apps | ESP-IDF upgrades land in Sapling; second platform build system beside Pico SDK |
-| 2. Separate ESP32 MoonBit package (this repo grown into it) | runtime component, codegen, bindings, board config; apps import it | apps depend on it (moon) and point ESP-IDF at its component (`EXTRA_COMPONENT_DIRS`) | any MoonBit firmware, Sapling or not | one place for ESP-IDF knowledge; needs a convention for the ESP-IDF C of imported packages ([Constraints](architecture.md#constraints)) |
+| 2. Separate ESP32 MoonBit package (this repo grown into it) | runtime component, codegen, bindings, board config; apps import it | apps depend on it (moon) and point ESP-IDF at `components/` (`EXTRA_COMPONENT_DIRS`) | any MoonBit firmware, Sapling or not | one place for ESP-IDF knowledge; needs a convention for the ESP-IDF C of imported packages ([Constraints](architecture.md#constraints)) |
 | 3. Improve `moonbit-community/moonbit-esp32` | upstream bindings plus build | its `build.py` hardcodes ESP32-C3 RISC-V include paths and `-march=rv32imc`, and compiles the MoonBit library outside ESP-IDF's CMake | wide | rewrite its build to work on Xtensa; upstream review cadence; useful later as a source of bindings (ledc, spi, lcd) |
 | 4. Keep moonbit-esp32s3 as a separate verification project | prove PSRAM, I2S, moondsp, Wi-Fi first | none on Sapling | low until it settles | lowest now |
 
@@ -48,7 +48,8 @@ and bindings are platform infrastructure with no Sapling-specific part: Sapling'
 the generation script is identical. Keeping them here keeps ESP-IDF out of
 Sapling's core and CI. Once I2S and moondsp work here, a Sapling ESP32-S3
 example (a thin shell like `button_led_pico2h_backend`, translating
-`Action`s to `@esp` calls) can depend on this module; before that, it should
-settle how firmware finds the ESP-IDF C of imported packages, the one piece
-option 2 needs that does not exist yet. moonbit-esp32 stays a source of
-binding ideas rather than the base.
+`Action`s to `@esp` calls) can depend on this module and point ESP-IDF at
+`components/` (`moonbit` and `moonbit_esp32s3`) via `EXTRA_COMPONENT_DIRS`.
+External-project reuse still needs a CI build test, and third-party modules
+with their own ESP-IDF C still need a discovery convention. moonbit-esp32 stays
+a source of binding ideas rather than the base.

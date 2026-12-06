@@ -23,17 +23,19 @@ board/                   pin assignments of external hardware (MAX98357A)
 selftest/                pure MoonBit computations + REFERENCE_REPORT, tested on the host
 examples/moondsp/        separate module using moondsp (tone/, demo/, bench/)
 third_party/moondsp      git submodule, used only by examples/moondsp
-firmware/                ESP-IDF project
-  CMakeLists.txt           pins ESP-IDF 5.4.1; MOONBIT_PROGRAM selects the program package
-  sdkconfig.defaults       the whole configuration (sdkconfig lives in the build directory)
-  sdkconfig.qemu           overlay for QEMU: UART0 console
-  main/app_main.c          app_main -> MoonBit's generated C main()
-  components/moonbit/      the MoonBit runtime as an ESP-IDF component
+components/              reusable ESP-IDF components (loaded via EXTRA_COMPONENT_DIRS)
+  moonbit/                 the MoonBit runtime as an ESP-IDF component
     project_include.cmake    finds moon, MOONBIT_C_OPTIONS, moonbit_add_program()
     generate_c.cmake         runs `moon build`, copies the generated C into the build directory
     moonbit_port.c           moonbit_runtime_init, moonbit_rt_get_random, moonbit_panic, moonbit_println, moonbit_eprintln
     moonbit_alloc.c          counting malloc/free for MoonBit objects
-justfile                 doctor, build, size, test, qemu, clean, flash-prepare, flash, monitor
+  moonbit_esp32s3/         CMakeLists.txt for ESP-IDF C bindings (sources live in esp/, i2s/, edges/)
+firmware/                ESP-IDF project
+  CMakeLists.txt           pins ESP-IDF 5.4.1, adds components/ via EXTRA_COMPONENT_DIRS, selects MOONBIT_PROGRAM
+  sdkconfig.defaults       the whole configuration (sdkconfig lives in the build directory)
+  sdkconfig.qemu           overlay for QEMU: UART0 console
+  main/app_main.c          app_main -> MoonBit's generated C main()
+justfile                 doctor, build, size, test, qemu, clean, flash, monitor
 .github/workflows/ci.yml host tests; firmware build and QEMU run in espressif/idf:v5.4.1
 docs/                    this documentation; hardware-validation/ holds dated board and QEMU records
 ```
@@ -47,11 +49,12 @@ firmware in `_build/esp/<program>`, QEMU builds in `_build/qemu/<program>`.
 flowchart LR
   mbt[cmd/program + esp + selftest] -->|moon build --target native --release| genc[_build/.../program.c]
   genc --> main[component main]
-  esp_idf[esp/esp_idf.c] --> main
   app[app_main.c] --> main
+  esp_idf[esp, i2s, edges / esp_idf.c] --> bindings[component moonbit_esp32s3]
   rt[$MOON_HOME/lib/runtime/runtime.c] --> moonbit[component moonbit]
   port[moonbit_port.c] --> moonbit
   main --> elf[moonbit_esp32s3.elf / .bin]
+  bindings --> elf
   moonbit --> elf
   idf[ESP-IDF components] --> elf
 ```
@@ -172,12 +175,18 @@ Measurements and their meaning are in [audio.md](audio.md).
   follows this: DMA and its callbacks stay in C, and MoonBit pushes blocks
   from the main task.
 - **C glue of dependency packages.** moon compiles a package's
-  `native-stub` C only for the host. For the firmware,
-  `firmware/main/CMakeLists.txt` lists every `esp_idf.c` (`edges`, `esp`, `i2s`)
-  itself. Firmware importing ESP-bound packages from another module needs
-  that module's ESP-IDF C as well; nothing in moon reports it, so today it
-  must be listed by hand. `examples/moondsp` avoids it: moondsp is pure
-  MoonBit, and all ESP-IDF C comes from this module.
+  `native-stub` C only for the host. This module's own `esp_idf.c` files
+  (`edges`, `esp`, `i2s`) are packaged in
+  `components/moonbit_esp32s3/CMakeLists.txt`, and `firmware/CMakeLists.txt`
+  loads `components/` via `EXTRA_COMPONENT_DIRS`. Downstream ESP-IDF projects
+  that reuse `components/` still need an `app_main` calling C `main(0, NULL)`
+  and `moonbit_add_program`, `CONFIG_FREERTOS_HZ=1000` (required by the
+  `_Static_assert` in `esp/esp_idf.c`), an 8192-byte main task stack, and at
+  most one `moonbit_add_program` per project (`moonbit_generate_c` is a global
+  CMake target). External-project reuse is not yet tested in CI. Firmware
+  importing ESP-bound packages from another third-party module also needs that
+  module's ESP-IDF C as an ESP-IDF component or listed by hand;
+  `examples/moondsp` avoids it because moondsp is pure MoonBit.
 - **Double is software floating point.** The ESP32-S3 FPU is single
   precision. The same degree-9 polynomial sine costs 7.3 µs per sample in
   `Double` and 0.48 µs in `Float` at 240 MHz (15×); moondsp's `Double`

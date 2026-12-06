@@ -4,14 +4,15 @@
 # and `moon` is on PATH. PROGRAM is a package under cmd/ by name (hello, blink,
 # audio_tone) or any executable package by path (examples/moondsp/demo).
 # Firmware builds in _build/esp/<program>, with / in a path replaced by -.
+# Set ESPPORT (for example COM5 on WSL2 or /dev/ttyACM0 on Linux) to avoid
+# passing PORT to `just flash` and `just monitor`; ESP32_FLASH_DIR overrides
+# the Windows staging directory (%USERPROFILE%\esp32-flash) for COM* ports.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
+set positional-arguments
 
 idf_version := "5.4.1"
-
-# Windows directory flash-prepare copies firmware into.
-
-flash_dir := env("ESP32_FLASH_DIR", "")
+default_port := env("ESPPORT", "")
 
 # ESP-IDF 5.4.1's tools.json lists qemu-xtensa for esp32 only, so export.sh
 # leaves it off PATH when ESP-IDF was installed for esp32s3 alone.
@@ -44,7 +45,10 @@ doctor:
     check ninja 1 ninja --version
     check python 1 python --version
     check qemu 0 qemu-system-xtensa --version
-    check win-esptool 0 powershell.exe -NoProfile -Command 'python -m esptool version'
+    check esptool 0 python -m esptool version
+    if command -v powershell.exe >/dev/null 2>&1; then
+      check win-esptool 0 powershell.exe -NoProfile -Command 'python -m esptool version'
+    fi
     if ! idf.py --version 2>/dev/null | grep -qx 'ESP-IDF v{{ idf_version }}'; then
       echo "ESP-IDF must be v{{ idf_version }} (IDF_PATH=${IDF_PATH:-unset})"; status=1
     fi
@@ -105,40 +109,48 @@ qemu program="hello":
 clean:
     rm -rf _build
 
-# Copy PROGRAM's flash images and ESP-IDF's flash_args to <flash dir>/<program>.
-flash-prepare program="blink": (build program)
+# Flash PROGRAM (set ESPPORT or pass PORT; close any serial monitor first).
+flash program="blink" port=default_port: (build program)
     #!/usr/bin/env bash
     set -euo pipefail
-    build=_build/esp/{{ replace(program, "/", "-") }}
-    dest=$(just _flash-dest {{ program }})
-    rm -rf "$dest"
-    mkdir -p "$dest"
-    # flash_args is ESP-IDF's list of "<offset> <file>" after one line of options.
-    (cd "$build" && cp --parents flash_args flasher_args.json $(tail -n +2 flash_args | cut -d' ' -f2) "$dest/")
-    echo "$(wslpath -w "$dest")"
-    ls -R "$dest"
+    program="$1"
+    port="${2:-}"
+    build="_build/esp/${program//\//-}"
+    case "$port" in
+      [Cc][Oo][Mm]*)
+        base="${ESP32_FLASH_DIR:-}"
+        if [ -z "$base" ]; then
+          profile=$(powershell.exe -NoProfile -Command '$env:USERPROFILE' | tr -d '\r')
+          base="$(wslpath -u "$profile")/esp32-flash"
+        fi
+        dest="$base/${program//\//-}"
+        rm -rf "$dest"
+        mkdir -p "$dest"
+        # flash_args is ESP-IDF's list of "<offset> <file>" after one line of options.
+        (cd "$build" && cp --parents flash_args flasher_args.json $(tail -n +2 flash_args | cut -d' ' -f2) "$dest/")
+        read -r chip before after < <(python -c 'import json,sys; a=json.load(open(sys.argv[1]))["extra_esptool_args"]; print(a["chip"], a["before"], a["after"])' "$dest/flasher_args.json")
+        powershell.exe -NoProfile -Command "Set-Location -LiteralPath '$(wslpath -w "$dest")'; python -m esptool --chip $chip -p $port -b 460800 --before $before --after $after write-flash '@flash_args'; exit \$LASTEXITCODE"
+        ;;
+      *)
+        idf.py -C firmware -B "$build" ${port:+-p "$port"} flash
+        ;;
+    esac
 
-# <flash dir>/<program>: ESP32_FLASH_DIR, or esp32-flash in the Windows user profile.
-_flash-dest program:
+# Serial monitor on PORT or ESPPORT (exit with Ctrl-]). DTR and RTS stay low:
+# closing a port opened with them high resets the board.
+monitor port=default_port:
     #!/usr/bin/env bash
     set -euo pipefail
-    base='{{ flash_dir }}'
-    if [ -z "$base" ]; then
-      profile=$(powershell.exe -NoProfile -Command '$env:USERPROFILE' | tr -d '\r')
-      base="$(wslpath -u "$profile")/esp32-flash"
+    port="${1:-}"
+    if [ -z "$port" ]; then
+      echo "Set ESPPORT or pass a port: just monitor <COM5 or /dev/ttyACM0>" >&2
+      exit 1
     fi
-    echo "$base/{{ replace(program, "/", "-") }}"
-
-# Flash PROGRAM from Windows with esptool. Close any serial monitor on PORT first.
-flash program="blink" port="COM5": (flash-prepare program)
-    #!/usr/bin/env bash
-    set -euo pipefail
-    dest=$(just _flash-dest {{ program }})
-    # Chip and reset modes as ESP-IDF recorded them for this build.
-    read -r chip before after < <(python -c 'import json,sys; a=json.load(open(sys.argv[1]))["extra_esptool_args"]; print(a["chip"], a["before"], a["after"])' "$dest/flasher_args.json")
-    powershell.exe -NoProfile -Command "Set-Location -LiteralPath '$(wslpath -w "$dest")'; python -m esptool --chip $chip -p {{ port }} -b 460800 --before $before --after $after write-flash '@flash_args'; exit \$LASTEXITCODE"
-
-# Serial monitor on PORT through Windows pyserial (exit with Ctrl-]). DTR and
-# RTS stay low: closing a port opened with them high resets the board.
-monitor port="COM5":
-    powershell.exe -NoProfile -Command "python -m serial.tools.miniterm {{ port }} 115200 --dtr 0 --rts 0"
+    case "$port" in
+      [Cc][Oo][Mm]*)
+        powershell.exe -NoProfile -Command "python -m serial.tools.miniterm $port 115200 --dtr 0 --rts 0"
+        ;;
+      *)
+        python -m serial.tools.miniterm "$port" 115200 --dtr 0 --rts 0
+        ;;
+    esac
