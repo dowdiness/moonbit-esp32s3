@@ -83,3 +83,7 @@ pub extern "c" fn moonbit_heap_live_bytes() -> Int32 = "moonbit_esp32s3_heap_liv
 ///|
 /// The most `moonbit_heap_live_bytes` has been since boot.
 pub extern "c" fn moonbit_heap_peak_bytes() -> Int32 = "moonbit_esp32s3_heap_peak_bytes"
+
+///|
+/// The least stack the calling task has had unused since it started.
+pub extern "c" fn stack_unused_bytes() -> Int32 = "moonbit_esp32s3_stack_unused_bytes"

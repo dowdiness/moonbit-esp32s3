@@ -115,6 +115,7 @@ pub(all) enum Operation {
   Open
   Start
   Write
+  Read
   Stop
   Close
 }
@@ -126,6 +127,7 @@ pub impl Show for Operation with fn output(self, logger) {
       Open => "open"
       Start => "start"
       Write => "write"
+      Read => "read"
       Stop => "stop"
       Close => "close"
     },
@@ -184,6 +186,7 @@ extern "c" fn tx_open(
   bclk : Int32,
   ws : Int32,
   dout : Int32,
+  loopback : Bool,
 ) -> Int32 = "moonbit_esp32s3_i2s_tx_open"
 
 ///|
@@ -197,6 +200,14 @@ extern "c" fn tx_write(
   samples : FixedArray[Int16],
   frames : Int32,
 ) -> Int32 = "moonbit_esp32s3_i2s_tx_write"
+
+///|
+#borrow(tx, samples)
+extern "c" fn tx_read_loopback(
+  tx : Tx,
+  samples : FixedArray[Int16],
+  frames : Int32,
+) -> Int32 = "moonbit_esp32s3_i2s_tx_read_loopback"
 
 ///|
 #borrow(tx)
@@ -248,6 +259,21 @@ pub struct Running {
 /// Create and initialize the channel. Pins and clocks are claimed here, but
 /// nothing toggles until `start`.
 pub fn Config::open(self : Config) -> Stopped raise I2sError {
+  self.open_channel(loopback=false)
+}
+
+///|
+/// `open`, plus an input that reads the DOUT pin back inside the chip, for
+/// `Running::read_loopback`. DOUT still drives its pin.
+pub fn Config::open_loopback(self : Config) -> Stopped raise I2sError {
+  self.open_channel(loopback=true)
+}
+
+///|
+fn Config::open_channel(
+  self : Config,
+  loopback~ : Bool,
+) -> Stopped raise I2sError {
   let tx = tx_new()
   check(
     Open,
@@ -260,6 +286,7 @@ pub fn Config::open(self : Config) -> Stopped raise I2sError {
       self.pins.bclk,
       self.pins.ws,
       self.pins.dout,
+      loopback,
     ),
   )
   { channel: { tx, config: self, stats: FixedArray::make(STAT_COUNT, 0), }, }
@@ -303,6 +330,19 @@ pub fn Running::write(
   let result = tx_write(self.channel.tx, block.samples(), frames)
   guard result >= 0 else { check(Write, -result) }
   guard result == frames else { raise Timeout(frames_written=result, frames~) }
+}
+
+///|
+/// Wait for the next `block.frames()` frames DOUT sent, as read back by a
+/// channel from `open_loopback`; `WrongState(Read)` for any other channel.
+pub fn Running::read_loopback(
+  self : Running,
+  block : @pcm.StereoBlock,
+) -> Unit raise I2sError {
+  let frames = block.frames()
+  let expected = self.channel.config.block_frames
+  guard frames == expected else { raise BlockSize(expected~, actual=frames) }
+  check(Read, tx_read_loopback(self.channel.tx, block.samples(), frames))
 }
 
 ///|

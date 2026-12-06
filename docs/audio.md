@@ -10,10 +10,19 @@ are in [hardware-validation/](hardware-validation/).
 | --- | --- | --- |
 | `cmd/audio_tone` | a steady, quiet 440 Hz sine (A4) from a table computed at startup; no DSP in the loop | `just flash audio_tone` |
 | `examples/moondsp/demo` | a 16 s loop made with moondsp: 0–4 s 440 Hz with vibrato, 4–8 s a 220 Hz tone that changes waveform every second (sine, triangle, saw, square), 8–12 s an A major chord of triangle waves, 12–16 s a fast saw arpeggio with an envelope whose filter opens from dull to bright | `just flash examples/moondsp/demo` |
+| `cmd/i2s_loopback` | none: reads its own I2S output back inside the chip and checks every sample (below) | `just flash i2s_loopback` |
 | `examples/moondsp/bench` | 440 Hz tones, several renderers at several rates and block sizes, about 5 s each; prints `bench done` after about 3 minutes and stops | `just flash examples/moondsp/bench` |
 
 All three run at 48 kHz with 128-frame blocks unless the bench says
 otherwise, and use the same pins.
+
+## Self-test without an amplifier
+
+`cmd/i2s_loopback` sends a test signal and reads DOUT back inside the chip
+(ESP-IDF connects the I2S input to the output pin when both name the same
+GPIO) at several rates and block sizes. It ends with `loopback check: OK` when every received frame was
+the signal sent, in order. It drives D3, D4 and D5 (GPIO4–6), not the
+amplifier's pins: leave those three unconnected.
 
 ## Wiring
 
@@ -97,11 +106,11 @@ just monitor            # exit with Ctrl-]
 A report from `audio_tone` on the board:
 
 ```text
-window 3: blocks=375 format_us=505 print_us=89
-  work_us mean=26 p99=25 max=639 over_block=0
-  write_us mean=2638 max=2640 timeouts=0 partial=0
-  dma written=375 sent=375 queue_overflows=0
-  heap free=368724 min_free=367556 moonbit_live=5168 moonbit_peak=6248 loop_allocs=0
+window 3: blocks=375 format_us=750 print_us=118
+  work_us mean=27 p99=25 max=913 over_block=0
+  write_us mean=2637 max=2640 timeouts=0 partial=0
+  dma written=375 sent=375 queue_overflows=0 total_queue_overflows=0
+  heap free=368724 min_free=367516 moonbit_live=5168 moonbit_peak=6288 loop_allocs=0 stack_unused=7076
 ```
 
 ## Reading a report
@@ -116,13 +125,14 @@ All times are microseconds over one window (about one second of audio).
 | `write_us` | time inside `write`: waiting for a free DMA buffer, then a 512-byte copy. Waiting is idle time; the mean is the block time minus `work_us` when the loop keeps up |
 | `timeouts`, `partial` | writes that found no free DMA buffer for twice the ring's duration; they raise `Timeout` and stop the program, so they are 0 in any report |
 | `written`, `sent` | blocks written and DMA buffers sent in the window. Equal (±1) while playback keeps up; `sent` above `written` means silent blocks were played |
-| `queue_overflows` | underflowed blocks ESP-IDF detected (`on_send_q_ovf`); a lower bound |
+| `queue_overflows` | underflowed blocks ESP-IDF detected (`on_send_q_ovf`); a lower bound. `total_queue_overflows` counts since start, so underflows in windows whose report was lost (monitor closed) still show |
 | `loop_allocs` | MoonBit allocations made by the window's blocks, reports excluded |
 | `moonbit_live`, `moonbit_peak` | bytes of MoonBit objects alive now and at most since boot |
+| `stack_unused` | the least of the main task's 8 KB stack ever unused |
 
 Not measured: the DAC output itself (pitch, distortion, clicks) — that is
 for your ears or an instrument; underflows ESP-IDF cannot see (a buffer
-refilled while it plays); stack use during playback.
+refilled while it plays).
 
 ## If there is no sound
 

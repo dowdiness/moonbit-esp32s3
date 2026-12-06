@@ -1,0 +1,31 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moonbit-esp32s3/loopcheck"
+
+import {
+  "dowdiness/moonbit-esp32s3/pcm",
+}
+
+// Values
+pub fn fill(@pcm.StereoBlock, Int64) -> Unit
+
+pub fn pattern_left(Int64) -> Int16
+
+pub fn pattern_right(Int64) -> Int16
+
+// Errors
+
+// Types and methods
+pub struct Checker {
+  // private fields
+}
+pub fn Checker::Checker() -> Self
+pub fn Checker::check(Self, @pcm.StereoBlock) -> Unit
+pub fn Checker::first_mismatch(Self) -> Int64
+pub fn Checker::matched(Self) -> Int64
+pub fn Checker::mismatched(Self) -> Int64
+pub fn Checker::passed(Self) -> Bool
+pub fn Checker::silent_frames(Self) -> Int64
+
+// Type aliases
+
+// Traits

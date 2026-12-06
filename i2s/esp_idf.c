@@ -9,6 +9,10 @@
 //
 // The DMA interrupt calls the event callbacks below; they only count, in C.
 // They never touch MoonBit objects or call into MoonBit.
+//
+// A loopback channel also has an RX channel on the same port, sharing BCLK and
+// WS, whose data input is the DOUT pin itself (ESP-IDF connects both when
+// din == dout): reads return what the TX side sent.
 #include <moonbit.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -27,6 +31,7 @@ typedef enum {
 
 typedef struct {
   i2s_chan_handle_t handle;
+  i2s_chan_handle_t rx;  // loopback input, or NULL
   tx_state_t state;
   uint32_t write_timeout_ms;
   // Counted in the DMA interrupt.
@@ -58,11 +63,18 @@ enum {
 static void tx_release(tx_t *tx) {
   if (tx->state == TX_RUNNING) {
     i2s_channel_disable(tx->handle);
+    if (tx->rx != NULL) {
+      i2s_channel_disable(tx->rx);
+    }
   }
   if (tx->state != TX_CLOSED) {
     i2s_del_channel(tx->handle);
+    if (tx->rx != NULL) {
+      i2s_del_channel(tx->rx);
+    }
   }
   tx->handle = NULL;
+  tx->rx = NULL;
   tx->state = TX_CLOSED;
 }
 
@@ -101,7 +113,8 @@ MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_i2s_tx_open(tx_t *tx, int32_t port,
                                                        int32_t sample_rate,
                                                        int32_t block_frames,
                                                        int32_t dma_blocks, int32_t bclk,
-                                                       int32_t ws, int32_t dout) {
+                                                       int32_t ws, int32_t dout,
+                                                       int32_t loopback) {
   if (tx->state != TX_CLOSED) {
     return ESP_ERR_INVALID_STATE;
   }
@@ -115,9 +128,10 @@ MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_i2s_tx_open(tx_t *tx, int32_t port,
   chan_cfg.dma_desc_num = (uint32_t)dma_blocks;
   chan_cfg.dma_frame_num = (uint32_t)block_frames;
   chan_cfg.auto_clear_after_cb = true;
-  esp_err_t err = i2s_new_channel(&chan_cfg, &tx->handle, NULL);
+  esp_err_t err = i2s_new_channel(&chan_cfg, &tx->handle, loopback ? &tx->rx : NULL);
   if (err != ESP_OK) {
     tx->handle = NULL;
+    tx->rx = NULL;
     return err;
   }
   tx->state = TX_READY;
@@ -132,11 +146,14 @@ MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_i2s_tx_open(tx_t *tx, int32_t port,
               .bclk = (gpio_num_t)bclk,
               .ws = (gpio_num_t)ws,
               .dout = (gpio_num_t)dout,
-              .din = I2S_GPIO_UNUSED,
+              .din = loopback ? (gpio_num_t)dout : I2S_GPIO_UNUSED,
               .invert_flags = {.mclk_inv = false, .bclk_inv = false, .ws_inv = false},
           },
   };
   err = i2s_channel_init_std_mode(tx->handle, &std_cfg);
+  if (err == ESP_OK && tx->rx != NULL) {
+    err = i2s_channel_init_std_mode(tx->rx, &std_cfg);
+  }
   if (err == ESP_OK) {
     i2s_event_callbacks_t callbacks = {.on_sent = on_sent, .on_send_q_ovf = on_send_q_ovf};
     err = i2s_channel_register_event_callback(tx->handle, &callbacks, tx);
@@ -156,9 +173,17 @@ MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_i2s_tx_start(tx_t *tx) {
   if (tx->state != TX_READY) {
     return ESP_ERR_INVALID_STATE;
   }
+  if (tx->rx != NULL) {
+    esp_err_t err = i2s_channel_enable(tx->rx);
+    if (err != ESP_OK) {
+      return err;
+    }
+  }
   esp_err_t err = i2s_channel_enable(tx->handle);
   if (err == ESP_OK) {
     tx->state = TX_RUNNING;
+  } else if (tx->rx != NULL) {
+    i2s_channel_disable(tx->rx);
   }
   return err;
 }
@@ -197,8 +222,27 @@ MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_i2s_tx_stop(tx_t *tx) {
     return ESP_ERR_INVALID_STATE;
   }
   esp_err_t err = i2s_channel_disable(tx->handle);
+  if (err == ESP_OK && tx->rx != NULL) {
+    err = i2s_channel_disable(tx->rx);
+  }
   if (err == ESP_OK) {
     tx->state = TX_READY;
+  }
+  return err;
+}
+
+// Fills `samples` with `frames` frames from the loopback input: 0, or an
+// esp_err_t (ESP_ERR_TIMEOUT when they did not arrive in time).
+MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_i2s_tx_read_loopback(tx_t *tx, int16_t *samples,
+                                                                int32_t frames) {
+  if (tx->state != TX_RUNNING || tx->rx == NULL) {
+    return ESP_ERR_INVALID_STATE;
+  }
+  size_t bytes = (size_t)frames * 2 * sizeof(int16_t);
+  size_t bytes_read = 0;
+  esp_err_t err = i2s_channel_read(tx->rx, samples, bytes, &bytes_read, tx->write_timeout_ms);
+  if (err == ESP_OK && bytes_read != bytes) {
+    return ESP_ERR_TIMEOUT;
   }
   return err;
 }
@@ -212,6 +256,10 @@ MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_i2s_tx_close(tx_t *tx) {
   if (err == ESP_OK) {
     tx->handle = NULL;
     tx->state = TX_CLOSED;
+    if (tx->rx != NULL) {
+      err = i2s_del_channel(tx->rx);
+      tx->rx = NULL;
+    }
   }
   return err;
 }

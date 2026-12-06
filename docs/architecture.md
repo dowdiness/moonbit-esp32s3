@@ -7,6 +7,7 @@ How a MoonBit program becomes ESP32-S3 firmware, and what that design implies.
 ```text
 cmd/hello, cmd/blink     MoonBit executable packages (one firmware each)
 cmd/audio_tone           440 Hz table tone through the MAX98357A
+cmd/i2s_loopback         board self-test: reads the I2S output back and checks it
 esp/                     MoonBit bindings to ESP-IDF
   esp.mbt                  OutputPin, sleep_ms, uptime_us, random, heap and MoonBit allocation statistics
   esp_idf.c                their ESP-IDF implementation (compiled into the firmware)
@@ -16,6 +17,7 @@ i2s/                     I2S output: Config, Stopped/Running, write, Stats
   esp_idf.c                ESP-IDF std-mode I2S channel (C); host_stub.c for the host
 perf/                    Timing: mean, max, percentiles, budget overruns, allocation-free
 playback/                the measured playback loop and its once-a-second report
+loopcheck/               test signal and checker for I2S loopback (pure, host-tested)
 board/                   pin assignments of external hardware (MAX98357A)
 selftest/                pure MoonBit computations + REFERENCE_REPORT, tested on the host
 examples/moondsp/        separate module using moondsp (tone/, demo/, bench/)
@@ -97,9 +99,9 @@ flowchart LR
   stream buffer, and a task on the second core (`moonbit_console`) writes the
   buffer to stdout. Writing directly waits for the console's 64-byte FIFO,
   and ESP-IDF's driverless path waits up to 50 ms for a host that stopped
-  reading before it starts dropping output: a stall the audio loop cannot
-  absorb (that it happens when a monitor closes is an inference from the
-  ESP-IDF source, not observed). Printing a 400-byte report directly added
+  reading before it starts dropping output, a stall the audio loop could not
+  absorb. Queued, closing the monitor for 15 s and 60 s during playback
+  caused no underflow. Printing a 400-byte report directly added
   0.3 to 1.1 ms on the board; queued, it takes 0.15 ms at 240 MHz. A line that does not fit is dropped whole and the
   console task prints `[console: N bytes dropped]`. `eprintln` (used by
   `abort`), `moonbit_panic` and `app_main` after MoonBit returns wait up to
@@ -136,7 +138,9 @@ flowchart LR
   `stop()` returns `Stopped`, `close()` releases the channel. Driver failures
   are `I2sError::Driver(op, esp_err)`; a handle used after `stop`/`close`
   raises `WrongState`; a channel garbage-collected while open is released by
-  its finalizer.
+  its finalizer. `open_loopback` adds an RX channel on the same port whose
+  input is the DOUT pin, and `read_loopback` reads what was sent, for
+  `cmd/i2s_loopback`.
 - **Format.** Philips I2S, 16-bit, stereo, interleaved L/R
   (`I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG`), BCLK = 32 × sample rate, no MCLK
   output; ESP-IDF's new `driver/i2s_std.h` only.

@@ -87,6 +87,7 @@ jobs:
         run: |
           . "$IDF_PATH/export.sh" > /dev/null
           just build audio_tone
+          just build i2s_loopback
           just build examples/moondsp/demo
           just build examples/moondsp/bench
 

@@ -38,6 +38,7 @@ pub fn Config::block_us(Self) -> Double
 pub fn Config::dma_blocks(Self) -> Int32
 pub fn Config::new_block(Self) -> @pcm.StereoBlock
 pub fn Config::open(Self) -> Stopped raise I2sError
+pub fn Config::open_loopback(Self) -> Stopped raise I2sError
 pub fn Config::pins(Self) -> Pins
 pub fn Config::port(Self) -> Int32
 pub fn Config::sample_rate(Self) -> Int32
@@ -47,6 +48,7 @@ pub(all) enum Operation {
   Open
   Start
   Write
+  Read
   Stop
   Close
 }
@@ -63,6 +65,7 @@ pub struct Running {
   // private fields
 }
 pub fn Running::config(Self) -> Config
+pub fn Running::read_loopback(Self, @pcm.StereoBlock) -> Unit raise I2sError
 pub fn Running::stats(Self) -> Stats
 pub fn Running::stop(Self) -> Stopped raise I2sError
 pub fn Running::write(Self, @pcm.StereoBlock) -> Unit raise I2sError

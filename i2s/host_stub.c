@@ -18,7 +18,8 @@ MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_i2s_tx_open(void *tx, int32_t port,
                                                        int32_t sample_rate,
                                                        int32_t block_frames,
                                                        int32_t dma_blocks, int32_t bclk,
-                                                       int32_t ws, int32_t dout) {
+                                                       int32_t ws, int32_t dout,
+                                                       int32_t loopback) {
   host_unsupported(__func__);
 }
 
@@ -26,6 +27,11 @@ MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_i2s_tx_start(void *tx) { host_unsuppo
 
 MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_i2s_tx_write(void *tx, const int16_t *samples,
                                                         int32_t frames) {
+  host_unsupported(__func__);
+}
+
+MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_i2s_tx_read_loopback(void *tx, int16_t *samples,
+                                                                int32_t frames) {
   host_unsupported(__func__);
 }
 

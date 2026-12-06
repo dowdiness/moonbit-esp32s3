@@ -92,10 +92,10 @@ pub fn run(
       "\n  write_us mean=\{mean_write} max=\{stats.write_us_max} timeouts=\{stats.timeouts - previous.timeouts} partial=\{stats.partial_writes - previous.partial_writes}",
     )
     report.write_string(
-      "\n  dma written=\{writes} sent=\{stats.dma_buffers_sent - previous.dma_buffers_sent} queue_overflows=\{stats.dma_queue_overflows - previous.dma_queue_overflows}",
+      "\n  dma written=\{writes} sent=\{stats.dma_buffers_sent - previous.dma_buffers_sent} queue_overflows=\{stats.dma_queue_overflows - previous.dma_queue_overflows} total_queue_overflows=\{stats.dma_queue_overflows}",
     )
     report.write_string(
-      "\n  heap free=\{@esp.free_heap()} min_free=\{@esp.min_free_heap()} moonbit_live=\{@esp.moonbit_heap_live_bytes()} moonbit_peak=\{@esp.moonbit_heap_peak_bytes()} loop_allocs=\{loop_allocs}",
+      "\n  heap free=\{@esp.free_heap()} min_free=\{@esp.min_free_heap()} moonbit_live=\{@esp.moonbit_heap_live_bytes()} moonbit_peak=\{@esp.moonbit_heap_peak_bytes()} loop_allocs=\{loop_allocs} stack_unused=\{@esp.stack_unused_bytes()}",
     )
     let text = report.to_string()
     let print_start = @esp.uptime_us()

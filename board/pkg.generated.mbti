@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub let loopback_test : @i2s.Pins
+
 pub let max98357a : @i2s.Pins
 
 // Errors

@@ -20,9 +20,9 @@ What has not been verified yet, and how this project relates to Sapling.
   (the demo's LFO already is); 32 kHz or lower rates. A fix in core's
   `@math.sinf`, which allocates on every call, would make `Float` libm sines
   usable.
-- **Audio while the console is closed.** `println` is queued to a task on the
-  second core; whether closing the monitor mid-playback causes a dropout is
-  untested.
+- **Unplugging USB during playback.** Closing the monitor is covered;
+  removing the cable powers the board off, so a battery-powered setup would
+  be needed to test it.
 - **Wi-Fi alongside MoonBit**: not attempted. Wi-Fi runs its own tasks; MoonBit
   stays in the main task (see "One MoonBit task" in
   [Constraints](architecture.md#constraints)).

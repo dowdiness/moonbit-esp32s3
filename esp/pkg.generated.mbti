@@ -16,6 +16,8 @@ pub fn random() -> UInt32
 
 pub fn sleep_ms(Int32) -> Unit
 
+pub fn stack_unused_bytes() -> Int32
+
 pub fn uptime_us() -> Int64
 
 // Errors

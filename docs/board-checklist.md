@@ -25,13 +25,18 @@ new file under [hardware-validation/](hardware-validation/).
 6. `just flash hello`, open the monitor, press RESET: the log contains
    `reference check: OK`, `heap check: OK` and `MoonBit exited: 0`.
 
+Without any wiring (D3, D4 and D5 unconnected):
+
+7. `just flash i2s_loopback`, open the monitor, press RESET: every
+   configuration prints `OK` and the last line is `loopback check: OK`.
+
 With a MAX98357A and speaker wired as in [audio.md](audio.md):
 
-7. `just flash audio_tone`: a quiet, steady 440 Hz tone without clicks or
+8. `just flash audio_tone`: a quiet, steady 440 Hz tone without clicks or
    gaps; the log shows `queue_overflows=0` and `written` equal to `sent`.
-8. `just flash examples/moondsp/demo`: the four sections in order, looping
+9. `just flash examples/moondsp/demo`: the four sections in order, looping
    every 16 s, as described in [audio.md](audio.md#test-on-the-board).
-9. Leave the demo running for 10 minutes: no reset, no dropout heard,
+10. Leave the demo running for 10 minutes: no reset, no dropout heard,
    `queue_overflows=0` in every window.
 
 GPIO21 is also the chip select of the Sense board's microSD slot. With a card

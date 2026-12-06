@@ -44,3 +44,5 @@ MOONBIT_FFI_EXPORT int64_t moonbit_esp32s3_allocations(void) { host_unsupported(
 MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_heap_live_bytes(void) { host_unsupported(__func__); }
 
 MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_heap_peak_bytes(void) { host_unsupported(__func__); }
+
+MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_stack_unused_bytes(void) { host_unsupported(__func__); }
