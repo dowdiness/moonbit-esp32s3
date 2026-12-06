@@ -1,13 +1,10 @@
 # moonbit-esp32s3
 
-Run [MoonBit](https://www.moonbitlang.com) programs on the Seeed Studio
-XIAO ESP32-S3 (Sense).
+Run [MoonBit](https://www.moonbitlang.com) native firmware on the Seeed Studio XIAO ESP32-S3 (Sense) with ESP-IDF v5.4.1. This repository verifies the toolchain and bindings on hardware on the way to a reusable ESP32 MoonBit package ([roadmap](docs/roadmap.md)).
 
-MoonBit's native backend generates C, and ESP-IDF v5.4.1 compiles that C into
-firmware together with MoonBit's own runtime. Application logic is written in
-MoonBit; C is kept to the thin layer that talks to ESP-IDF.
+MoonBit's native backend emits C, which ESP-IDF compiles alongside the unmodified toolchain `runtime.c` and a five-function port ([`moonbit_port.c`](firmware/components/moonbit/moonbit_port.c)). Pure packages run QuickCheck tests on the host (`moon test`), and `cmd/hello` checks host-identical math and zero leaks in QEMU CI. On the board, `cmd/blink` is 183 KB (ESP-IDF `hello_world`: 195 KB), and 48 kHz stereo I2S streams with zero DMA underflows and zero MoonBit allocations per block.
 
-A complete program that flashes the user LED once a second:
+A complete program that flashes the active-low user LED once a second:
 
 ```moonbit
 fn main {
@@ -25,78 +22,50 @@ fn main {
 
 ## Status
 
-Working on a real board (2026-12-04):
+Early hardware verification (`0.1.0`, no tagged releases yet). Measurements are backed by [docs/hardware-validation/](docs/hardware-validation/):
 
-- `cmd/hello` prints from MoonBit and checks that the chip computes exactly what
-  the host computes, and that memory is freed.
-- `cmd/blink` blinks the user LED: three short flashes every 2 seconds.
-- The same `cmd/hello` checks run on an emulated ESP32-S3 (QEMU) in CI, so most
-  changes can be tested without a board.
+| Program | Verified on | Key result |
+| --- | --- | --- |
+| `cmd/hello` | Board ([12-04](docs/hardware-validation/xiao-esp32s3-2026-12-04.md)), QEMU CI | Host-identical math (`reference check: OK`), 0 leaks (`heap check: OK`), 207 KB |
+| `cmd/blink` | Board ([12-04](docs/hardware-validation/xiao-esp32s3-2026-12-04.md)) | 183 KB image, 24.7 min uptime, constant heap, RESET/USB replug |
+| `cmd/i2s_selftest` | Board, no wiring ([12-06](docs/hardware-validation/xiao-esp32s3-2026-12-06-audio.md)) | Bit-for-bit loopback (22.05–48 kHz), error states, BCLK/WS +2 ppm |
+| `cmd/audio_tone`, `examples/moondsp/demo` | Board, **no speaker yet** ([12-05](docs/hardware-validation/xiao-esp32s3-2026-12-05-audio.md), [12-06](docs/hardware-validation/xiao-esp32s3-2026-12-06-audio.md)) | 48 kHz stereo I2S at 240 MHz: 1% / up to 62% CPU, 1 h, 0 underflows, 0 loop allocs |
 
-Audio (2026-12-05), measured on the board without a speaker attached:
-
-- `cmd/audio_tone` and `examples/moondsp/demo` stream 48 kHz 16-bit stereo
-  over I2S for a MAX98357A amplifier with no DMA underflow (demo: 10
-  minutes) and no MoonBit allocation per block.
-- `cmd/i2s_selftest` checks the I2S output on the board alone (2026-12-06):
-  every sample read back intact and in order at 22.05 to 48 kHz, the API's
-  error states, and BCLK and WS counted on their pins.
-- One moondsp sine voice takes 60% of the CPU time at 48 kHz: moondsp
-  computes in `Double`, which the ESP32-S3 runs in software.
-- Not yet listened to: wire the amplifier as in [docs/audio.md](docs/audio.md).
-
-Not yet tried: PSRAM, Wi-Fi. See the [roadmap](docs/roadmap.md).
+Not yet verified: audible playback through a wired MAX98357A ([docs/audio.md](docs/audio.md)), PSRAM, Wi-Fi, and board panic behaviour ([docs/roadmap.md](docs/roadmap.md)).
 
 ## Quick start
 
-You need ESP-IDF v5.4.1 (installed for `esp32s3`), MoonBit, and
-[just](https://just.systems). Flashing from WSL2 uses esptool and pyserial on
-the Windows side.
+Host tests (`moon test`) need MoonBit alone. Firmware builds and QEMU need ESP-IDF v5.4.1 (`esp32s3`), MoonBit, [just](https://just.systems), and QEMU; `just flash` and `just monitor` run from WSL2 using Windows `esptool` and `pyserial`. Full setup and `examples/moondsp` submodule steps are in [docs/development.md](docs/development.md).
 
 ```sh
-. ~/esp/esp-idf/export.sh   # wherever your ESP-IDF checkout is
-just doctor                 # check the tools
-just test                   # host tests, then cmd/hello on emulated hardware
-just flash blink            # build and flash (close any serial monitor first)
-just monitor                # watch the serial output (exit with Ctrl-])
+# Without hardware (host tests + cmd/hello in QEMU)
+. ~/esp/esp-idf/export.sh
+just doctor
+just test          # ends with: reference check: OK / heap check: OK / QEMU: cmd/hello passed
+
+# With a XIAO ESP32-S3 board (close any serial monitor first; default port: COM5)
+just flash blink   # or: just flash i2s_selftest (no wiring; keep D3–D5 unconnected)
+just monitor       # exit with Ctrl-]
 ```
 
-`just test` needs QEMU once:
-`python $IDF_PATH/tools/idf_tools.py install qemu-xtensa`.
-Every command and setup detail is in [docs/development.md](docs/development.md).
+To write your own program, copy `cmd/blink` to `cmd/<name>` and run `just build <name>` / `just flash <name>`.
 
-## Writing a program
+## Constraints
 
-1. Create `cmd/<name>/main.mbt` with a `fn main` and a `moon.pkg` that imports
-   `dowdiness/moonbit-esp32s3/esp` (copy `cmd/blink`).
-2. `just build <name>`, then `just flash <name>`.
+- **Single FreeRTOS task:** MoonBit refcounts are not atomic; never call MoonBit from ISRs, driver callbacks, or other tasks.
+- **Software `Double`:** ESP32-S3's FPU is single-precision only (one moondsp `Double` sine voice uses 60% CPU at 48 kHz / 240 MHz; polynomial sine is 15× faster in `Float`).
+- **Hardware and QEMU limits:** New ESP-IDF bindings must list `esp_idf.c` in [`firmware/main/CMakeLists.txt`](firmware/main/CMakeLists.txt); QEMU emulates UART0, not GPIO LEDs or I2S.
 
-The `esp` package offers GPIO output, millisecond sleep, uptime, random numbers
-and heap statistics; `i2s` and `pcm` play audio. MoonBit code runs in a single FreeRTOS task; read
-[docs/architecture.md](docs/architecture.md) before adding bindings.
-
-## Repository
-
-| Path | Contents |
-| --- | --- |
-| `cmd/` | example programs (`hello`, `blink`, `audio_tone`) |
-| `esp/` | MoonBit bindings to ESP-IDF |
-| `i2s/`, `pcm/` | I2S audio output and 16-bit PCM blocks |
-| `perf/`, `playback/`, `board/` | timing statistics, the measured playback loop, pin assignments |
-| `examples/moondsp/` | separate module: moondsp demo and benchmark |
-| `selftest/` | computations the firmware compares against the host |
-| `firmware/` | ESP-IDF project and the MoonBit runtime component |
-| `docs/` | documentation and board test records |
+Full architecture, package layout, and constraints are in [docs/architecture.md](docs/architecture.md).
 
 ## Documentation
 
-- [Development](docs/development.md): setup, commands, flashing, CI
-- [Architecture](docs/architecture.md): how the build and runtime fit together, and their constraints
-- [Audio](docs/audio.md): wiring the MAX98357A, testing, reading the playback reports
-- [Board checklist](docs/board-checklist.md): what to check by hand on a board
-- [Hardware validation](docs/hardware-validation/): dated test records
-- [Roadmap](docs/roadmap.md): open questions and the plan for Sapling
+- [Development](docs/development.md): toolchain setup, `just` recipes, flashing, `examples/moondsp`, CI
+- [Architecture](docs/architecture.md): repository layout, build pipeline, runtime port, I2S design, constraints
+- [Audio](docs/audio.md): MAX98357A wiring, live telemetry reports, listening checklist
+- [Board checklist](docs/board-checklist.md) and [Hardware validation](docs/hardware-validation/): manual checks and dated test records
+- [Roadmap](docs/roadmap.md): unverified items and Sapling integration plan
 
 ## License
 
-Apache-2.0
+[Apache-2.0](LICENSE)
