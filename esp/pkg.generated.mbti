@@ -21,7 +21,7 @@ pub fn stack_unused_bytes() -> Int32
 pub fn uptime_us() -> Int64
 
 // Errors
-pub suberror EspError {
+pub(all) suberror EspError {
   EspError(Int32)
 }
 pub impl Show for EspError

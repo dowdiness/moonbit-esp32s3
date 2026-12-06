@@ -5,7 +5,7 @@
 
 ///|
 /// An ESP-IDF call failed with this `esp_err_t`.
-pub suberror EspError {
+pub(all) suberror EspError {
   EspError(Int32)
 }
 

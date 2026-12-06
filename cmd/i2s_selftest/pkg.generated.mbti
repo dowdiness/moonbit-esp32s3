@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "dowdiness/moonbit-esp32s3/cmd/i2s_loopback"
+package "dowdiness/moonbit-esp32s3/cmd/i2s_selftest"
 
 // Values
 

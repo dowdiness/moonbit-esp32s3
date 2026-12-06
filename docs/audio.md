@@ -10,7 +10,7 @@ are in [hardware-validation/](hardware-validation/).
 | --- | --- | --- |
 | `cmd/audio_tone` | a steady, quiet 440 Hz sine (A4) from a table computed at startup; no DSP in the loop | `just flash audio_tone` |
 | `examples/moondsp/demo` | a 16 s loop made with moondsp: 0–4 s 440 Hz with vibrato, 4–8 s a 220 Hz tone that changes waveform every second (sine, triangle, saw, square), 8–12 s an A major chord of triangle waves, 12–16 s a fast saw arpeggio with an envelope whose filter opens from dull to bright | `just flash examples/moondsp/demo` |
-| `cmd/i2s_loopback` | none: reads its own I2S output back inside the chip and checks every sample (below) | `just flash i2s_loopback` |
+| `cmd/i2s_selftest` | none: checks the I2S output on the board alone (below) | `just flash i2s_selftest` |
 | `examples/moondsp/bench` | 440 Hz tones, several renderers at several rates and block sizes, about 5 s each; prints `bench done` after about 3 minutes and stops | `just flash examples/moondsp/bench` |
 
 All three run at 48 kHz with 128-frame blocks unless the bench says
@@ -18,11 +18,12 @@ otherwise, and use the same pins.
 
 ## Self-test without an amplifier
 
-`cmd/i2s_loopback` sends a test signal and reads DOUT back inside the chip
-(ESP-IDF connects the I2S input to the output pin when both name the same
-GPIO) at several rates and block sizes. It ends with `loopback check: OK` when every received frame was
-the signal sent, in order. It drives D3, D4 and D5 (GPIO4–6), not the
-amplifier's pins: leave those three unconnected.
+`cmd/i2s_selftest` reads its own output back inside the chip: the I2S input
+on DOUT (ESP-IDF connects both when they name the same GPIO) and the pulse
+counter on BCLK and WS. It checks the received samples bit for bit, the
+API's error states and the clock rates, and ends with `i2s self-test: OK`.
+It drives D3, D4 and D5 (GPIO4–6), not the amplifier's pins: leave those
+three unconnected.
 
 ## Wiring
 

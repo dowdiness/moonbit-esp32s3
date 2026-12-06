@@ -1,0 +1,9 @@
+import {
+  "dowdiness/moonbit-esp32s3/esp",
+}
+
+supported_targets = "+native"
+
+options(
+  "native-stub": [ "host_stub.c" ],
+)

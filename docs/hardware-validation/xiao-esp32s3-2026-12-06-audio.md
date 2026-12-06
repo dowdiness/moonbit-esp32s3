@@ -4,7 +4,7 @@ Follow-up to [2026-12-05](xiao-esp32s3-2026-12-05-audio.md): same board,
 toolchain and firmware configuration (240 MHz), still **no amplifier or
 speaker connected**.
 
-## I2S loopback (`cmd/i2s_loopback`)
+## I2S loopback (`cmd/i2s_loopback`, now part of `cmd/i2s_selftest`)
 
 The I2S input reads DOUT (GPIO6) back inside the chip; every received frame
 is compared with the test signal sent. Nothing was connected to D3–D5.
@@ -51,3 +51,36 @@ bytes, with 7,368 bytes live throughout. Work p99 at most 1,791 µs, max
 3,127 µs; 2,948 blocks over the 2,667 µs block time in the hour, about one
 per window (the report block: `format_us` up to 1,230, `print_us` up to
 218), none of them an underflow. No reset, panic or dropped console line.
+
+## Error states (`cmd/i2s_selftest`)
+
+Each call raised the expected error; the log line shows what it raised.
+
+| Call | Raised |
+| --- | --- |
+| `start` on a `Stopped` already started | `WrongState(Start)` |
+| `close` on that `Stopped` while running | `WrongState(Close)` |
+| `write` of a 64-frame block to a 128-frame channel | `BlockSize(expected=128, actual=64)` |
+| `read_loopback` on a channel opened without loopback | `WrongState(Read)` |
+| `open` of port 0 while it is open | `Driver(Open, 0x105)` (`ESP_ERR_NOT_FOUND`; ESP-IDF also logs `no available channel found`) |
+| `write`, `stop` on a `Running` already stopped | `WrongState(Write)`, `WrongState(Stop)` |
+| `close`, `start` on a closed `Stopped` | `WrongState(Close)`, `WrongState(Start)` |
+
+A running channel dropped without `stop` or `close` was released by its
+finalizer: opening port 0 again succeeded.
+
+## Pin clocks (`cmd/i2s_selftest`)
+
+The pulse counter (PCNT) counted rising edges on the BCLK and WS pins for
+2 s while the channel ran:
+
+| Rate | WS, Hz | BCLK, Hz | Error from BCLK | BCLK edges per WS edge |
+| --- | ---: | ---: | ---: | ---: |
+| 48,000 | 48,000 | 1,536,003 | +2.1 ppm | 32.0001 |
+| 44,100 | 44,100 | 1,411,203 | +2.2 ppm | 32.0001 |
+| 22,050 | 22,050 | 705,601 | +1.7 ppm | 32.0006 |
+
+The same +2 ppm at every rate suggests the measurement (the counters and
+the timer are read a few microseconds apart), not the dividers. Both the
+I2S clock and `esp_timer` come from the board's crystal, so its own error is
+not measured. `i2s self-test: OK`, 6,108 bytes of main stack unused.

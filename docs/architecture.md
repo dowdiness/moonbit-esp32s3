@@ -7,7 +7,7 @@ How a MoonBit program becomes ESP32-S3 firmware, and what that design implies.
 ```text
 cmd/hello, cmd/blink     MoonBit executable packages (one firmware each)
 cmd/audio_tone           440 Hz table tone through the MAX98357A
-cmd/i2s_loopback         board self-test: reads the I2S output back and checks it
+cmd/i2s_selftest         board self-test: loopback, error states, pin clocks
 esp/                     MoonBit bindings to ESP-IDF
   esp.mbt                  OutputPin, sleep_ms, uptime_us, random, heap and MoonBit allocation statistics
   esp_idf.c                their ESP-IDF implementation (compiled into the firmware)
@@ -17,6 +17,7 @@ i2s/                     I2S output: Config, Stopped/Running, write, Stats
   esp_idf.c                ESP-IDF std-mode I2S channel (C); host_stub.c for the host
 perf/                    Timing: mean, max, percentiles, budget overruns, allocation-free
 playback/                the measured playback loop and its once-a-second report
+edges/                   rising edges on a GPIO, counted by PCNT
 loopcheck/               test signal and checker for I2S loopback (pure, host-tested)
 board/                   pin assignments of external hardware (MAX98357A)
 selftest/                pure MoonBit computations + REFERENCE_REPORT, tested on the host
@@ -140,7 +141,7 @@ flowchart LR
   raises `WrongState`; a channel garbage-collected while open is released by
   its finalizer. `open_loopback` adds an RX channel on the same port whose
   input is the DOUT pin, and `read_loopback` reads what was sent, for
-  `cmd/i2s_loopback`.
+  `cmd/i2s_selftest`.
 - **Format.** Philips I2S, 16-bit, stereo, interleaved L/R
   (`I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG`), BCLK = 32 × sample rate, no MCLK
   output; ESP-IDF's new `driver/i2s_std.h` only.
@@ -172,7 +173,7 @@ Measurements and their meaning are in [audio.md](audio.md).
   from the main task.
 - **C glue of dependency packages.** moon compiles a package's
   `native-stub` C only for the host. For the firmware,
-  `firmware/main/CMakeLists.txt` lists `esp/esp_idf.c` and `i2s/esp_idf.c`
+  `firmware/main/CMakeLists.txt` lists every `esp_idf.c` (`edges`, `esp`, `i2s`)
   itself. Firmware importing ESP-bound packages from another module needs
   that module's ESP-IDF C as well; nothing in moon reports it, so today it
   must be listed by hand. `examples/moondsp` avoids it: moondsp is pure

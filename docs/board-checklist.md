@@ -27,8 +27,8 @@ new file under [hardware-validation/](hardware-validation/).
 
 Without any wiring (D3, D4 and D5 unconnected):
 
-7. `just flash i2s_loopback`, open the monitor, press RESET: every
-   configuration prints `OK` and the last line is `loopback check: OK`.
+7. `just flash i2s_selftest`, open the monitor, press RESET: every line
+   ends in `OK` and the last one is `i2s self-test: OK`.
 
 With a MAX98357A and speaker wired as in [audio.md](audio.md):
 

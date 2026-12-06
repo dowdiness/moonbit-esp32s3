@@ -38,8 +38,9 @@ Audio (2026-12-05), measured on the board without a speaker attached:
 - `cmd/audio_tone` and `examples/moondsp/demo` stream 48 kHz 16-bit stereo
   over I2S for a MAX98357A amplifier with no DMA underflow (demo: 10
   minutes) and no MoonBit allocation per block.
-- `cmd/i2s_loopback` reads the I2S output back inside the chip (2026-12-06):
-  every sample arrives intact and in order at 22.05 to 48 kHz.
+- `cmd/i2s_selftest` checks the I2S output on the board alone (2026-12-06):
+  every sample read back intact and in order at 22.05 to 48 kHz, the API's
+  error states, and BCLK and WS counted on their pins.
 - One moondsp sine voice takes 60% of the CPU time at 48 kHz: moondsp
   computes in `Double`, which the ESP32-S3 runs in software.
 - Not yet listened to: wire the amplifier as in [docs/audio.md](docs/audio.md).

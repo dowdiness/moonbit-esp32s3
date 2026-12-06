@@ -1,0 +1,23 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moonbit-esp32s3/edges"
+
+import {
+  "dowdiness/moonbit-esp32s3/esp",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct EdgeCounter {
+  // private fields
+}
+pub fn EdgeCounter::EdgeCounter(Int32) -> Self raise @esp.EspError
+pub fn EdgeCounter::clear(Self) -> Unit raise @esp.EspError
+pub fn EdgeCounter::close(Self) -> Unit raise @esp.EspError
+pub fn EdgeCounter::count(Self) -> Int64 raise @esp.EspError
+
+// Type aliases
+
+// Traits
