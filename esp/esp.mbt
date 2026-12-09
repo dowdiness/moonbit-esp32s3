@@ -26,6 +26,9 @@ extern "c" fn ffi_gpio_write(pin : Int32, high : Bool) -> Unit = "moonbit_esp32s
 extern "c" fn ffi_sleep_ms(ms : Int32) -> Unit = "moonbit_esp32s3_sleep_ms"
 
 ///|
+extern "c" fn ffi_free_heap_bytes() -> UInt32 = "esp_get_free_heap_size"
+
+///|
 extern "c" fn ffi_min_free_heap_bytes() -> UInt32 = "esp_get_minimum_free_heap_size"
 
 ///|
@@ -37,14 +40,6 @@ extern "c" fn ffi_min_free_stack_bytes() -> Int32 = "moonbit_esp32s3_min_free_st
 pub(all) enum LogicLevel {
   Low
   High
-}
-
-///|
-pub fn LogicLevel::inverted(self : LogicLevel) -> LogicLevel {
-  match self {
-    Low => High
-    High => Low
-  }
 }
 
 ///|
@@ -76,11 +71,6 @@ pub fn OutputPin::set_low(self : OutputPin) -> Unit {
 }
 
 ///|
-pub fn OutputPin::set_level(self : OutputPin, level : LogicLevel) -> Unit {
-  ffi_gpio_write(self.pin, level is High)
-}
-
-///|
 /// Block the calling task for `ms` milliseconds (FreeRTOS `vTaskDelay`), so
 /// other tasks, including the idle task the watchdog checks, keep running.
 pub fn sleep_ms(ms : Int32) -> Unit {
@@ -95,10 +85,6 @@ pub extern "c" fn uptime_us() -> Int64 = "esp_timer_get_time"
 ///|
 /// 32 random bits from the hardware RNG (`esp_random`).
 pub extern "c" fn random() -> UInt32 = "esp_random"
-
-///|
-/// Free heap bytes in all regions (`esp_get_free_heap_size`).
-pub extern "c" fn free_heap_bytes() -> UInt32 = "esp_get_free_heap_size"
 
 ///|
 /// ESP-IDF heap and FreeRTOS task stack headroom.
@@ -120,7 +106,7 @@ pub impl Show for HeapInfo with fn output(self, logger) {
 /// Read the current ESP-IDF heap and main-task stack headroom.
 pub fn heap_info() -> HeapInfo {
   {
-    free_bytes: free_heap_bytes(),
+    free_bytes: ffi_free_heap_bytes(),
     min_free_bytes: ffi_min_free_heap_bytes(),
     min_free_stack_bytes: ffi_min_free_stack_bytes(),
   }

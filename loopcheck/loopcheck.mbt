@@ -8,13 +8,13 @@ fn pattern_value(frame : Int64) -> Int32 {
 
 ///|
 /// Frame `frame`'s left sample of the test signal.
-pub fn pattern_left(frame : Int64) -> Int16 {
+fn pattern_left(frame : Int64) -> Int16 {
   Int16::from_int(pattern_value(frame) - 32768)
 }
 
 ///|
 /// Frame `frame`'s right sample of the test signal.
-pub fn pattern_right(frame : Int64) -> Int16 {
+fn pattern_right(frame : Int64) -> Int16 {
   Int16::from_int((pattern_value(frame) ^ 0x5A5A) - 32768)
 }
 

@@ -46,7 +46,7 @@ fn main {
     }
   }
   println("audio tone 440 Hz table: \{config}")
-  @i2s.Output::with_output(config, output => @playback.run(output, fill~)) catch {
+  @i2s.Output::with_output(config, output => @audiobench.run(output, fill~)) catch {
     error => abort("\{error}")
   }
 }

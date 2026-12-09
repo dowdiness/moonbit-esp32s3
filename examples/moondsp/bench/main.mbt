@@ -183,14 +183,6 @@ fn DoubleOscillator::write(
 }
 
 ///|
-fn blocks_per_second(config : @i2s.Config) -> Int32 {
-  (config.sample_rate.to_double() / config.block_frames.to_double())
-  .round()
-  .to_int()
-  .max(1)
-}
-
-///|
 /// The fill function for `renderer`, timing its render and convert steps.
 fn fill_for(
   renderer : Renderer,
@@ -220,7 +212,7 @@ fn fill_for(
     }
     GlideSine => {
       let sine = @tone.GlideSine(context, 440.0)
-      let window = blocks_per_second(config)
+      let window = config.blocks_for_seconds(1)
       let mut blocks = 0
       block => {
         if blocks % window == 0 {
@@ -294,7 +286,7 @@ fn run_one(renderer : Renderer, format : AudioFormat) -> Unit raise {
   let fill = fill_for(renderer, config, render, convert)
   println("audio bench \{renderer.name()}: \{config}")
   @i2s.Output::with_output(config, output => {
-    @playback.run(
+    @audiobench.run(
       output,
       fill~,
       stages=[

@@ -6,8 +6,4 @@ import {
   "dowdiness/moonbit-esp32s3/runtime",
 }
 
-import {
-  "moonbitlang/quickcheck" @qc,
-} for "wbtest"
-
 supported_targets = "+native"

@@ -40,7 +40,7 @@ fn main {
   )
   println("audio moondsp demo: \{config}")
   @i2s.Output::with_output(config, output => {
-    @playback.run(output, fill~, stages=[
+    @audiobench.run(output, fill~, stages=[
       { name: "render", tracker: render, },
       { name: "convert", tracker: convert, },
     ])

@@ -17,7 +17,7 @@ runtime/                 MoonBit runtime allocator statistics (AllocStats, alloc
 i2s/                     I2S output: Config, Output, Loopback, DmaCounters
   esp_idf.c                ESP-IDF std-mode I2S channel (C); host_stub.c for the host
 perf/                    LatencyTracker: mean, max, percentiles, budget overruns, allocation-free
-playback/                the measured playback loop and its once-a-second report
+audiobench/              the measured audio benchmark loop and its once-a-second report
 edges/                   rising edges on a GPIO, counted by PCNT
 loopcheck/               test signal and checker for I2S loopback (pure, host-tested)
 board/                   pin assignments of external hardware (MAX98357A)
@@ -135,7 +135,7 @@ flowchart LR
 
 - **Packages.** `pcm` knows 16-bit samples and nothing about hardware;
   `i2s` knows clocks, pins and DMA and nothing about music; `perf` and
-  `playback` measure; DSP lives in the program (moondsp in
+  `audiobench` measure; DSP lives in the program (moondsp in
   `examples/moondsp`). This module does not depend on moondsp.
 - **API.** `@i2s.Config(sample_rate~, block_frames~, pins~, port?, dma_blocks?)`
   validates (`ConfigError`); `Output::start(config)` (or `Output::with_output`)

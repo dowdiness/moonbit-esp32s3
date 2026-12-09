@@ -26,16 +26,6 @@ fn make_config(format : AudioFormat) -> @i2s.Config {
 }
 
 ///|
-fn blocks_for_seconds(format : AudioFormat, seconds : Int32) -> Int32 {
-  let per_second = (format.sample_rate.to_double() /
-    format.block_frames.to_double())
-    .round()
-    .to_int()
-    .max(1)
-  seconds * per_second
-}
-
-///|
 let loopback_formats : Array[AudioFormat] = [
   { sample_rate: 48000, block_frames: 128, },
   { sample_rate: 48000, block_frames: 64, },
@@ -54,7 +44,7 @@ fn verify_loopback(format : AudioFormat) -> Bool raise {
   let received = @pcm.StereoBlock(frames=config.block_frames)
   let generator = @loopcheck.PatternGenerator()
   let verifier = @loopcheck.LoopbackVerifier()
-  let total_blocks = blocks_for_seconds(format, LOOPBACK_SECONDS)
+  let total_blocks = config.blocks_for_seconds(LOOPBACK_SECONDS)
   let (dma, loop_allocs) = @i2s.Loopback::with_loopback(config, loopback => {
     let allocs_before = @runtime.allocation_count()
     for _ in 0..<total_blocks {

@@ -39,6 +39,7 @@ pub struct Config {
 }
 pub fn Config::Config(sample_rate~ : Int32, block_frames~ : Int32, pins~ : Pins, port? : Int32, dma_blocks? : Int32) -> Self raise ConfigError
 pub fn Config::block_duration_us(Self) -> Double
+pub fn Config::blocks_for_seconds(Self, Int32) -> Int32
 pub fn Config::ring_duration_us(Self) -> Double
 pub impl Show for Config
 

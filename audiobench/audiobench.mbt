@@ -1,6 +1,6 @@
-// The measured playback loop shared by the audio programs: fill a block, write
-// it, and once a second print what the loop cost. It knows nothing about the
-// sound; `fill` makes it.
+// Measured audio streaming loop shared by the board audio programs and
+// benchmarks: fills each PCM block, writes it to I2S, and prints a once-per-
+// second latency, DMA, and memory telemetry report.
 
 ///|
 /// A named processing stage timed inside `fill` and reported once per window.
@@ -10,19 +10,11 @@ pub(all) struct Stage {
 }
 
 ///|
-/// How long `run` plays before returning.
+/// How long `run` streams before returning.
 #derive(Debug, Eq)
 pub(all) enum RunLimit {
   Forever
   Windows(Int32)
-}
-
-///|
-fn blocks_per_window(config : @i2s.Config) -> Int32 {
-  let blocks = (config.sample_rate.to_double() / config.block_frames.to_double())
-    .round()
-    .to_int()
-  blocks.max(1)
 }
 
 ///|
@@ -57,10 +49,10 @@ fn format_window_report(
 }
 
 ///|
-/// Play `fill`ed blocks through `output` according to `limit` (`Forever` by
-/// default). Before each write `fill` refills the PCM block; `stages` are
-/// timings `fill` keeps of its own steps, printed and reset with each report.
-/// docs/audio.md explains the report.
+/// Stream `fill`ed blocks through `output` according to `limit` (`Forever` by
+/// default), printing a telemetry report once per second. Before each write,
+/// `fill` refills the PCM block; `stages` are timings `fill` keeps of its own
+/// steps, printed and reset with each report. docs/audio.md explains the report.
 pub fn run(
   output : @i2s.Output,
   fill~ : (@pcm.StereoBlock) -> Unit,
@@ -69,7 +61,7 @@ pub fn run(
 ) -> Unit raise @i2s.I2sError {
   let config = output.config
   let block = @pcm.StereoBlock(frames=config.block_frames)
-  let blocks = blocks_per_window(config)
+  let blocks = config.blocks_for_seconds(1)
   let budget_us = config.block_duration_us().floor().to_int64()
   let work = @perf.LatencyTracker(budget_us~)
   let write = @perf.LatencyTracker(budget_us~)

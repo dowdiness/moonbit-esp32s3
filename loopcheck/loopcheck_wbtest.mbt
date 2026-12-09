@@ -9,8 +9,8 @@ fn stream(silence : Int32, frames : Int32) -> Array[Int16] {
       samples.push(0)
     } else {
       let frame = (n - silence).to_int64()
-      samples.push(@loopcheck.pattern_left(frame))
-      samples.push(@loopcheck.pattern_right(frame))
+      samples.push(pattern_left(frame))
+      samples.push(pattern_right(frame))
     }
   }
   samples
@@ -22,8 +22,8 @@ fn stream(silence : Int32, frames : Int32) -> Array[Int16] {
 fn verify_stream(
   samples : Array[Int16],
   block_frames : Int32,
-) -> @loopcheck.LoopbackVerifier {
-  let verifier = @loopcheck.LoopbackVerifier()
+) -> LoopbackVerifier {
+  let verifier = LoopbackVerifier()
   let block = @pcm.StereoBlock(frames=block_frames)
   for start = 0
       start + 2 * block_frames <= samples.length()
@@ -51,8 +51,8 @@ test "prop: PatternGenerator produces consecutive blocks matching LoopbackVerifi
     (input : (UInt32, UInt32)) => {
       let block_frames = small(input.0, 128) + 1
       let blocks = small(input.1, 20) + 1
-      let generator = @loopcheck.PatternGenerator()
-      let verifier = @loopcheck.LoopbackVerifier()
+      let generator = PatternGenerator()
+      let verifier = LoopbackVerifier()
       let block = @pcm.StereoBlock(frames=block_frames)
       for _ in 0..<blocks {
         generator.fill(block)

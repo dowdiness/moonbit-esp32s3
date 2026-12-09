@@ -4,4 +4,4 @@ import {
 
 import {
   "moonbitlang/quickcheck" @qc,
-} for "test"
+} for "wbtest"

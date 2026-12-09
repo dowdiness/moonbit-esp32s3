@@ -85,6 +85,24 @@ pub fn Config::ring_duration_us(self : Config) -> Double {
 }
 
 ///|
+/// Nearest whole number of blocks covering `seconds` seconds (at least 1 when
+/// `seconds > 0`). Useful for timed benchmarks and report windows.
+pub fn Config::blocks_for_seconds(self : Config, seconds : Int32) -> Int32 {
+  guard seconds >= 0 else {
+    abort("blocks_for_seconds: negative duration \{seconds}")
+  }
+  if seconds == 0 {
+    return 0
+  }
+  (seconds.to_double() *
+  self.sample_rate.to_double() /
+  self.block_frames.to_double())
+  .round()
+  .to_int()
+  .max(1)
+}
+
+///|
 pub impl Show for Config with fn output(self, logger) {
   logger.write_string(
     "sample_rate=\{self.sample_rate} block_frames=\{self.block_frames} block_us=\{self.block_duration_us().round().to_int()} dma_blocks=\{self.dma_blocks} ring_us=\{self.ring_duration_us().round().to_int()}",

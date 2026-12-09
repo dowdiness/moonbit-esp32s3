@@ -6,8 +6,6 @@ import {
 }
 
 // Values
-pub fn free_heap_bytes() -> UInt32
-
 pub fn heap_info() -> HeapInfo
 
 pub fn random() -> UInt32
@@ -37,14 +35,12 @@ pub(all) enum LogicLevel {
   Low
   High
 }
-pub fn LogicLevel::inverted(Self) -> Self
 
 pub struct OutputPin {
   pin : Int32
 }
 pub fn OutputPin::OutputPin(pin~ : Int32, initial~ : LogicLevel) -> Self raise EspError
 pub fn OutputPin::set_high(Self) -> Unit
-pub fn OutputPin::set_level(Self, LogicLevel) -> Unit
 pub fn OutputPin::set_low(Self) -> Unit
 
 // Type aliases
