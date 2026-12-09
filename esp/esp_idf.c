@@ -36,7 +36,8 @@ void moonbit_esp32s3_gpio_write(int32_t pin, int32_t high) {
 
 void moonbit_esp32s3_sleep_ms(int32_t ms) { vTaskDelay((TickType_t)ms); }
 
-// ESP-IDF's FreeRTOS counts stack in bytes.
-int32_t moonbit_esp32s3_stack_unused_bytes(void) {
+// ESP-IDF's FreeRTOS counts stack high-water mark (minimum free stack since
+// task start) in bytes.
+int32_t moonbit_esp32s3_min_free_stack_bytes(void) {
   return (int32_t)uxTaskGetStackHighWaterMark(NULL);
 }

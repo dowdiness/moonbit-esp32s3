@@ -14,12 +14,12 @@ pub fn from_float(Float) -> Int16
 pub struct StereoBlock {
   // private fields
 }
-pub fn StereoBlock::StereoBlock(Int32) -> Self
-pub fn StereoBlock::frames(Self) -> Int32
+pub fn StereoBlock::StereoBlock(frames~ : Int32) -> Self
+pub fn StereoBlock::frame_count(Self) -> Int32
+pub fn StereoBlock::interleaved_samples(Self) -> FixedArray[Int16]
 pub fn StereoBlock::left(Self, Int32) -> Int16
 pub fn StereoBlock::right(Self, Int32) -> Int16
-pub fn StereoBlock::samples(Self) -> FixedArray[Int16]
-pub fn StereoBlock::set(Self, Int32, left~ : Int16, right~ : Int16) -> Unit
+pub fn StereoBlock::set_frame(Self, Int32, left~ : Int16, right~ : Int16) -> Unit
 pub fn StereoBlock::set_mono(Self, Int32, Int16) -> Unit
 
 // Type aliases

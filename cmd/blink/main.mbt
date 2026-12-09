@@ -1,40 +1,47 @@
 ///|
-/// The XIAO ESP32-S3 user LED (USER_LED in Seeed's pin map). It is wired
-/// active low: driving the pin low lights it.
-const LED_PIN : Int32 = 21
+priv struct BlinkStep {
+  lit : Bool
+  duration_ms : Int32
+}
 
 ///|
 /// One cycle: three short flashes, then a long dark pause, so the pattern
 /// cannot be mistaken for the factory firmware's steady blink.
-let pattern : Array[(Bool, Int32)] = [
-  (true, 80),
-  (false, 120),
-  (true, 80),
-  (false, 120),
-  (true, 80),
-  (false, 1520),
+let blink_pattern : Array[BlinkStep] = [
+  { lit: true, duration_ms: 80, },
+  { lit: false, duration_ms: 120, },
+  { lit: true, duration_ms: 80, },
+  { lit: false, duration_ms: 120, },
+  { lit: true, duration_ms: 80, },
+  { lit: false, duration_ms: 1520, },
 ]
 
 ///|
+/// The XIAO ESP32-S3 user LED is wired active-low: driving the pin low lights it.
 fn set_led(led : @esp.OutputPin, lit : Bool) -> Unit {
-  led.write(!lit)
+  if lit {
+    led.set_low()
+  } else {
+    led.set_high()
+  }
 }
 
 ///|
 fn main {
-  let led = @esp.OutputPin(LED_PIN, high=true) catch {
-    error => abort("GPIO\{LED_PIN} as output: \{error}")
+  let led = @esp.OutputPin(pin=@board.USER_LED_PIN, initial=High) catch {
+    error => abort("GPIO\{@board.USER_LED_PIN} as output: \{error}")
   }
-  let flashes = pattern.filter(step => step.0).length()
-  let period_ms = pattern.fold(init=0, (total, step) => total + step.1)
-  println("blink: GPIO\{LED_PIN}, \{flashes} flashes per \{period_ms} ms")
+  let flashes = blink_pattern.filter(step => step.lit).length()
+  let period_ms = blink_pattern.fold(init=0, (total, step) => {
+    total + step.duration_ms
+  })
+  println("blink: GPIO\{led.pin}, \{flashes} flashes per \{period_ms} ms")
   for cycle = 0; ; cycle = cycle + 1 {
-    for step in pattern {
-      set_led(led, step.0)
-      @esp.sleep_ms(step.1)
+    for step in blink_pattern {
+      set_led(led, step.lit)
+      @esp.sleep_ms(step.duration_ms)
     }
-    println(
-      "cycle \{cycle} uptime_ms=\{@esp.uptime_us() / 1000} free_heap=\{@esp.free_heap()} min_free_heap=\{@esp.min_free_heap()}",
-    )
+    let heap = @esp.heap_info()
+    println("cycle \{cycle} uptime_ms=\{@esp.uptime_us() / 1000} \{heap}")
   }
 }

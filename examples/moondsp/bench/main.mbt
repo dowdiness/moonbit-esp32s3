@@ -1,6 +1,6 @@
-// Real-time cost of moondsp on the ESP32-S3: three sine renderers at each
-// sample rate and block size, 5 report windows (about 5 s) each, then stop.
-// Every run opens, starts, stops and closes the I2S channel.
+// Real-time cost of moondsp on the ESP32-S3: five sine renderers at each
+// sample rate and block size, 5 report windows (about 5 s) each, then close.
+// Every run starts and closes the I2S output.
 //
 // - `block_sine`: moondsp's Oscillator::process, as the Pico 2 knob synth's
 //   first version.
@@ -16,14 +16,20 @@
 const WINDOWS_PER_RUN : Int32 = 5
 
 ///|
-let runs : FixedArray[(Int32, Int32)] = [
-  (48000, 128),
-  (48000, 64),
-  (48000, 256),
-  (44100, 64),
-  (44100, 128),
-  (44100, 256),
-  (22050, 256),
+priv struct AudioFormat {
+  sample_rate : Int32
+  block_frames : Int32
+}
+
+///|
+let formats : FixedArray[AudioFormat] = [
+  { sample_rate: 48000, block_frames: 128, },
+  { sample_rate: 48000, block_frames: 64, },
+  { sample_rate: 48000, block_frames: 256, },
+  { sample_rate: 44100, block_frames: 64, },
+  { sample_rate: 44100, block_frames: 128, },
+  { sample_rate: 44100, block_frames: 256, },
+  { sample_rate: 22050, block_frames: 256, },
 ]
 
 ///|
@@ -142,7 +148,7 @@ fn FloatOscillator::write(
   self : FloatOscillator,
   block : @pcm.StereoBlock,
 ) -> Unit {
-  for frame in 0..<block.frames() {
+  for frame in 0..<block.frame_count() {
     block.set_mono(frame, @pcm.from_float(FLOAT_GAIN * self.samples[frame]))
   }
 }
@@ -171,9 +177,17 @@ fn DoubleOscillator::write(
   self : DoubleOscillator,
   block : @pcm.StereoBlock,
 ) -> Unit {
-  for frame in 0..<block.frames() {
+  for frame in 0..<block.frame_count() {
     block.set_mono(frame, @pcm.from_double(@tone.GAIN * self.samples[frame]))
   }
+}
+
+///|
+fn blocks_per_second(config : @i2s.Config) -> Int32 {
+  (config.sample_rate.to_double() / config.block_frames.to_double())
+  .round()
+  .to_int()
+  .max(1)
 }
 
 ///|
@@ -181,11 +195,11 @@ fn DoubleOscillator::write(
 fn fill_for(
   renderer : Renderer,
   config : @i2s.Config,
-  render : @perf.Timing,
-  convert : @perf.Timing,
+  render : @perf.LatencyTracker,
+  convert : @perf.LatencyTracker,
 ) -> (@pcm.StereoBlock) -> Unit {
-  let frames = config.block_frames()
-  let rate = config.sample_rate()
+  let frames = config.block_frames
+  let rate = config.sample_rate
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(rate.to_double()),
     block_size=frames,
@@ -198,15 +212,15 @@ fn fill_for(
       block => {
         let start = @esp.uptime_us()
         sine.render()
-        render.add(@playback.elapsed_us(start))
+        render.record_us(@esp.uptime_us() - start)
         let start = @esp.uptime_us()
         @tone.write_mono(block, sine.buffer(), @tone.GAIN)
-        convert.add(@playback.elapsed_us(start))
+        convert.record_us(@esp.uptime_us() - start)
       }
     }
     GlideSine => {
       let sine = @tone.GlideSine(context, 440.0)
-      let window = @playback.window_blocks(config)
+      let window = blocks_per_second(config)
       let mut blocks = 0
       block => {
         if blocks % window == 0 {
@@ -215,10 +229,10 @@ fn fill_for(
         blocks += 1
         let start = @esp.uptime_us()
         sine.render()
-        render.add(@playback.elapsed_us(start))
+        render.record_us(@esp.uptime_us() - start)
         let start = @esp.uptime_us()
         @tone.write_mono(block, sine.buffer(), @tone.GAIN)
-        convert.add(@playback.elapsed_us(start))
+        convert.record_us(@esp.uptime_us() - start)
       }
     }
     FloatSinf =>
@@ -242,10 +256,10 @@ fn fill_for(
       block => {
         let start = @esp.uptime_us()
         sine.render()
-        render.add(@playback.elapsed_us(start))
+        render.record_us(@esp.uptime_us() - start)
         let start = @esp.uptime_us()
         sine.write(block)
-        convert.add(@playback.elapsed_us(start))
+        convert.record_us(@esp.uptime_us() - start)
       }
     }
   }
@@ -254,47 +268,49 @@ fn fill_for(
 ///|
 fn float_fill(
   sine : FloatOscillator,
-  render : @perf.Timing,
-  convert : @perf.Timing,
+  render : @perf.LatencyTracker,
+  convert : @perf.LatencyTracker,
 ) -> (@pcm.StereoBlock) -> Unit {
   block => {
     let start = @esp.uptime_us()
     sine.render()
-    render.add(@playback.elapsed_us(start))
+    render.record_us(@esp.uptime_us() - start)
     let start = @esp.uptime_us()
     sine.write(block)
-    convert.add(@playback.elapsed_us(start))
+    convert.record_us(@esp.uptime_us() - start)
   }
 }
 
 ///|
-fn run_one(
-  renderer : Renderer,
-  sample_rate : Int32,
-  block_frames : Int32,
-) -> Unit raise {
-  let config = @i2s.Config(sample_rate~, block_frames~, pins=@board.max98357a)
-  let budget_us = config.block_us().floor().to_int()
-  let render = @perf.Timing(budget_us~)
-  let convert = @perf.Timing(budget_us~)
-  let fill = fill_for(renderer, config, render, convert)
-  @playback.print_config(config, "bench \{renderer.name()}")
-  let output = config.open().start()
-  @playback.run(
-    output,
-    config.new_block(),
-    fill~,
-    stages=[("render", render), ("convert", convert)],
-    windows=Some(WINDOWS_PER_RUN),
+fn run_one(renderer : Renderer, format : AudioFormat) -> Unit raise {
+  let config = @i2s.Config(
+    sample_rate=format.sample_rate,
+    block_frames=format.block_frames,
+    pins=@board.max98357a_pins,
   )
-  output.stop().close()
+  let budget_us = config.block_duration_us().floor().to_int64()
+  let render = @perf.LatencyTracker(budget_us~)
+  let convert = @perf.LatencyTracker(budget_us~)
+  let fill = fill_for(renderer, config, render, convert)
+  println("audio bench \{renderer.name()}: \{config}")
+  @i2s.Output::with_output(config, output => {
+    @playback.run(
+      output,
+      fill~,
+      stages=[
+        { name: "render", tracker: render, },
+        { name: "convert", tracker: convert, },
+      ],
+      limit=Windows(WINDOWS_PER_RUN),
+    )
+  })
 }
 
 ///|
 fn main {
-  for run in runs {
+  for format in formats {
     for renderer in [BlockSine, GlideSine, FloatSinf, PolyDouble, PolyFloat] {
-      run_one(renderer, run.0, run.1) catch {
+      run_one(renderer, format) catch {
         error => abort("\{error}")
       }
     }

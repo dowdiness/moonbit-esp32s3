@@ -2,10 +2,14 @@
 test "prop: a duration's bucket is the one whose bounds contain it" {
   @qc.quick_check_fn(
     (bits : Int32) => {
-      let us = if bits % 2 == 0 { bits.abs() } else { bits.abs() % 70_000 }
-      guard us >= 0 else { true }
+      let us = if bits % 2 == 0 {
+        bits.abs().to_int64()
+      } else {
+        (bits.abs() % 70_000).to_int64()
+      }
+      guard us >= 0L else { true }
       let index = bucket_of(us)
-      let lower = if index == 0 { 0 } else { bucket_upper(index - 1) + 1 }
+      let lower = if index == 0 { 0L } else { bucket_upper(index - 1) + 1L }
       if index == BUCKETS - 1 {
         us >= lower
       } else {

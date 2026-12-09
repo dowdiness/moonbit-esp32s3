@@ -17,29 +17,54 @@ fn stream(silence : Int32, frames : Int32) -> Array[Int16] {
 }
 
 ///|
-/// Feed interleaved `samples` to a new checker in blocks of `block_frames`;
+/// Feed interleaved `samples` to a new verifier in blocks of `block_frames`;
 /// a last partial block is cut off, as a receiver would never deliver it.
-fn check(samples : Array[Int16], block_frames : Int32) -> @loopcheck.Checker {
-  let checker = @loopcheck.Checker()
-  let block = @pcm.StereoBlock(block_frames)
+fn verify_stream(
+  samples : Array[Int16],
+  block_frames : Int32,
+) -> @loopcheck.LoopbackVerifier {
+  let verifier = @loopcheck.LoopbackVerifier()
+  let block = @pcm.StereoBlock(frames=block_frames)
   for start = 0
       start + 2 * block_frames <= samples.length()
       start = start + 2 * block_frames {
     for frame in 0..<block_frames {
-      block.set(
+      block.set_frame(
         frame,
         left=samples[start + 2 * frame],
         right=samples[start + 2 * frame + 1],
       )
     }
-    checker.check(block)
+    verifier.verify(block)
   }
-  checker
+  verifier
 }
 
 ///|
 fn small(bits : UInt32, limit : UInt32) -> Int32 {
   (bits % limit).reinterpret_as_int()
+}
+
+///|
+test "prop: PatternGenerator produces consecutive blocks matching LoopbackVerifier" {
+  @qc.quick_check_fn(
+    (input : (UInt32, UInt32)) => {
+      let block_frames = small(input.0, 128) + 1
+      let blocks = small(input.1, 20) + 1
+      let generator = @loopcheck.PatternGenerator()
+      let verifier = @loopcheck.LoopbackVerifier()
+      let block = @pcm.StereoBlock(frames=block_frames)
+      for _ in 0..<blocks {
+        generator.fill(block)
+        verifier.verify(block)
+      }
+      verifier.passed() &&
+      verifier.latency_frames() == 0L &&
+      verifier.matched_frames() == (blocks * block_frames).to_int64() &&
+      verifier.first_mismatch_frame() is None
+    },
+    max_success=300,
+  )
 }
 
 ///|
@@ -51,14 +76,14 @@ test "prop: the signal after any silence, in any block size, passes" {
       let frames = (silence + small(input.2, 3000) + 1) /
         block_frames *
         block_frames
-      let checker = check(stream(silence, frames), block_frames)
+      let verifier = verify_stream(stream(silence, frames), block_frames)
       if frames > silence {
-        checker.passed() &&
-        checker.silent_frames() == silence.to_int64() &&
-        checker.matched() == (frames - silence).to_int64() &&
-        checker.first_mismatch() == -1
+        verifier.passed() &&
+        verifier.latency_frames() == silence.to_int64() &&
+        verifier.matched_frames() == (frames - silence).to_int64() &&
+        verifier.first_mismatch_frame() is None
       } else {
-        !checker.passed() && checker.silent_frames() == frames.to_int64()
+        !verifier.passed() && verifier.latency_frames() == frames.to_int64()
       }
     },
     max_success=300,
@@ -103,9 +128,10 @@ test "prop: a flipped bit, lost frames, a repeated frame or swapped channels fai
         }
       }
       let damaged_silence = at < silence && kind_bits % 4 >= 1
-      let checker = check(samples, block_frames)
+      let verifier = verify_stream(samples, block_frames)
       // Losing, repeating or swapping silent frames changes nothing.
-      damaged_silence || !checker.passed()
+      damaged_silence ||
+      (!verifier.passed() && verifier.first_mismatch_frame() is Some(_))
     },
     max_success=1000,
   )

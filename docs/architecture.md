@@ -9,13 +9,14 @@ cmd/hello, cmd/blink     MoonBit executable packages (one firmware each)
 cmd/audio_tone           440 Hz table tone through the MAX98357A
 cmd/i2s_selftest         board self-test: loopback, error states, pin clocks
 esp/                     MoonBit bindings to ESP-IDF
-  esp.mbt                  OutputPin, sleep_ms, uptime_us, random, heap and MoonBit allocation statistics
+  esp.mbt                  LogicLevel, OutputPin, sleep_ms, uptime_us, random, HeapInfo
   esp_idf.c                their ESP-IDF implementation (compiled into the firmware)
   host_stub.c              host definitions, so `moon build`/`moon test` link; they abort if called
 pcm/                     16-bit stereo blocks and Double/Float to PCM conversion (pure, host-tested)
-i2s/                     I2S output: Config, Stopped/Running, write, Stats
+runtime/                 MoonBit runtime allocator statistics (AllocStats, allocation_count)
+i2s/                     I2S output: Config, Output, Loopback, DmaCounters
   esp_idf.c                ESP-IDF std-mode I2S channel (C); host_stub.c for the host
-perf/                    Timing: mean, max, percentiles, budget overruns, allocation-free
+perf/                    LatencyTracker: mean, max, percentiles, budget overruns, allocation-free
 playback/                the measured playback loop and its once-a-second report
 edges/                   rising edges on a GPIO, counted by PCNT
 loopcheck/               test signal and checker for I2S loopback (pure, host-tested)
@@ -81,7 +82,7 @@ flowchart LR
   -Dfree=moonbit_esp32s3_free` (`MOONBIT_C_DEFINITIONS`), so
   `moonbit_alloc.c` counts MoonBit's allocations and live bytes
   (`heap_caps_get_allocated_size`) without touching either file; ESP-IDF and
-  hand-written C allocate uncounted. `@esp.moonbit_allocations()` lets a loop
+  hand-written C allocate uncounted. `@runtime.allocation_count()` lets a loop
   check that it allocates nothing.
 - **Flags.** `moon build --dry-run` shows that moon compiles MoonBit C with
   `-fwrapv -fno-strict-aliasing -ffp-contract=off -O2`. The generated C and
@@ -126,10 +127,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  fill[MoonBit: fill StereoBlock] --> write["Running::write (MoonBit)"]
+  fill[MoonBit: fill StereoBlock] --> write["Output::write (MoonBit)"]
   write -->|i2s_channel_write: copy| dma[ESP-IDF DMA buffers]
   dma --> i2s[I2S0 TX] --> amp[MAX98357A]
-  isr[C callbacks in ISR: on_sent, on_send_q_ovf] -.counts.-> stats[Stats]
+  isr[C callbacks in ISR: on_sent, on_send_q_ovf] -.counts.-> stats[DmaCounters]
 ```
 
 - **Packages.** `pcm` knows 16-bit samples and nothing about hardware;
@@ -137,13 +138,13 @@ flowchart LR
   `playback` measure; DSP lives in the program (moondsp in
   `examples/moondsp`). This module does not depend on moondsp.
 - **API.** `@i2s.Config(sample_rate~, block_frames~, pins~, port?, dma_blocks?)`
-  validates (`ConfigError`); `config.open()` gives a `Stopped` channel,
-  `start()` a `Running` one, `write(block)` blocks until the block is copied,
-  `stop()` returns `Stopped`, `close()` releases the channel. Driver failures
-  are `I2sError::Driver(op, esp_err)`; a handle used after `stop`/`close`
-  raises `WrongState`; a channel garbage-collected while open is released by
-  its finalizer. `open_loopback` adds an RX channel on the same port whose
-  input is the DOUT pin, and `read_loopback` reads what was sent, for
+  validates (`ConfigError`); `Output::start(config)` (or `Output::with_output`)
+  opens and starts a channel, `write(block)` blocks until the block is copied,
+  and `close()` stops and releases it. Driver failures are
+  `I2sError::DriverError(operation~, error~ : @esp.EspError)`; a handle used
+  after `close` raises `WrongState`; a channel garbage-collected while open
+  is released by its finalizer. `Loopback::start(config)` / `with_loopback`
+  adds an internal RX channel reading DOUT back via `read(block)`, for
   `cmd/i2s_selftest`.
 - **Format.** Philips I2S, 16-bit, stereo, interleaved L/R
   (`I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG`), BCLK = 32 × sample rate, no MCLK
@@ -157,8 +158,8 @@ flowchart LR
 - **Underflow.** With `auto_clear_after_cb` a buffer that was sent and not
   refilled plays as silence. `on_sent` counts DMA buffers sent and
   `on_send_q_ovf` counts sends with no fresh buffer queued; both callbacks run
-  in the ISR, are C and only increment counters. `Stats` reports them with
-  writes, timeouts and write durations.
+  in the ISR, are C and only increment counters. `DmaCounters` reports them as monotonic counters (`blocks_sent`, `underflows`),
+  while write durations are measured with `perf.LatencyTracker`.
 - **No MoonBit in callbacks.** MoonBit runs only in the main task; the
   playback loop blocks in `write` while DMA is busy, which is also its pacing.
 - **QEMU** has no I2S device on the ESP32-S3: `just qemu audio_tone` hangs

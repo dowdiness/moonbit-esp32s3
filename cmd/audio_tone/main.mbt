@@ -33,21 +33,20 @@ fn main {
   let config = @i2s.Config(
     sample_rate=SAMPLE_RATE,
     block_frames=BLOCK_FRAMES,
-    pins=@board.max98357a,
+    pins=@board.max98357a_pins,
   ) catch {
     error => abort("\{error}")
   }
   let table = tone_table()
   let mut position = 0
   let fill = (block : @pcm.StereoBlock) => {
-    for frame in 0..<block.frames() {
+    for frame in 0..<block.frame_count() {
       block.set_mono(frame, table[position])
       position = if position + 1 == TABLE_FRAMES { 0 } else { position + 1 }
     }
   }
-  @playback.print_config(config, "tone 440 Hz table")
-  let output = config.open().start() catch { error => abort("\{error}") }
-  @playback.run(output, config.new_block(), fill~) catch {
+  println("audio tone 440 Hz table: \{config}")
+  @i2s.Output::with_output(config, output => @playback.run(output, fill~)) catch {
     error => abort("\{error}")
   }
 }

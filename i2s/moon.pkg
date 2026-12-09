@@ -1,4 +1,5 @@
 import {
+  "dowdiness/moonbit-esp32s3/esp",
   "dowdiness/moonbit-esp32s3/pcm",
 }
 

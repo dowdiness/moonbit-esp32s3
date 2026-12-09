@@ -25,7 +25,9 @@ extern "c" fn counter_count(counter : Counter) -> Int64 = "moonbit_esp32s3_edges
 extern "c" fn counter_close(counter : Counter) -> Int32 = "moonbit_esp32s3_edges_close"
 
 ///|
-pub struct EdgeCounter {
+/// Counts rising edges on a GPIO pin using the hardware PCNT peripheral.
+pub struct RisingEdgeCounter {
+  pin : Int32
   priv counter : Counter
 }
 
@@ -36,20 +38,42 @@ fn check(code : Int32) -> Unit raise @esp.EspError {
 
 ///|
 /// Start counting rising edges on `pin` from 0.
-pub fn EdgeCounter::EdgeCounter(pin : Int32) -> EdgeCounter raise @esp.EspError {
+pub fn RisingEdgeCounter::RisingEdgeCounter(
+  pin~ : Int32,
+) -> RisingEdgeCounter raise @esp.EspError {
   let counter = counter_new()
   check(counter_open(counter, pin))
-  { counter, }
+  { pin, counter, }
 }
 
 ///|
-/// Count from 0 again.
-pub fn EdgeCounter::clear(self : EdgeCounter) -> Unit raise @esp.EspError {
+/// Open a rising-edge counter on `pin`, run `body`, and always release the
+/// counter on return or error.
+pub fn[T] RisingEdgeCounter::with_pin(
+  pin~ : Int32,
+  body : (RisingEdgeCounter) -> T raise,
+) -> T raise {
+  let counter = RisingEdgeCounter(pin~)
+  let result = {
+    errdefer (counter.close() catch { _ => () })
+    body(counter)
+  }
+  counter.close()
+  result
+}
+
+///|
+/// Reset the edge count back to 0.
+pub fn RisingEdgeCounter::reset(
+  self : RisingEdgeCounter,
+) -> Unit raise @esp.EspError {
   check(counter_clear(self.counter))
 }
 
 ///|
-pub fn EdgeCounter::count(self : EdgeCounter) -> Int64 raise @esp.EspError {
+pub fn RisingEdgeCounter::count(
+  self : RisingEdgeCounter,
+) -> Int64 raise @esp.EspError {
   let count = counter_count(self.counter)
   guard count >= 0L else { raise @esp.EspError((-count).to_int()) }
   count
@@ -57,6 +81,8 @@ pub fn EdgeCounter::count(self : EdgeCounter) -> Int64 raise @esp.EspError {
 
 ///|
 /// Release the counter; the value cannot be used afterwards.
-pub fn EdgeCounter::close(self : EdgeCounter) -> Unit raise @esp.EspError {
+pub fn RisingEdgeCounter::close(
+  self : RisingEdgeCounter,
+) -> Unit raise @esp.EspError {
   check(counter_close(self.counter))
 }

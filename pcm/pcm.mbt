@@ -49,23 +49,24 @@ pub fn from_float(sample : Float) -> Int16 {
 }
 
 ///|
+/// A fixed-size buffer of interleaved 16-bit stereo PCM frames.
 pub struct StereoBlock {
   priv samples : FixedArray[Int16]
 }
 
 ///|
-pub fn StereoBlock::StereoBlock(frames : Int32) -> StereoBlock {
+pub fn StereoBlock::StereoBlock(frames~ : Int32) -> StereoBlock {
   guard frames > 0 else { abort("StereoBlock: \{frames} frames") }
   { samples: FixedArray::make(2 * frames, 0), }
 }
 
 ///|
-pub fn StereoBlock::frames(self : StereoBlock) -> Int32 {
+pub fn StereoBlock::frame_count(self : StereoBlock) -> Int32 {
   self.samples.length() / 2
 }
 
 ///|
-pub fn StereoBlock::set(
+pub fn StereoBlock::set_frame(
   self : StereoBlock,
   frame : Int32,
   left~ : Int16,
@@ -96,7 +97,9 @@ pub fn StereoBlock::right(self : StereoBlock, frame : Int32) -> Int16 {
 }
 
 ///|
-/// For output drivers.
-pub fn StereoBlock::samples(self : StereoBlock) -> FixedArray[Int16] {
+/// Interleaved `[L0, R0, L1, R1, ...]` samples for output drivers.
+pub fn StereoBlock::interleaved_samples(
+  self : StereoBlock,
+) -> FixedArray[Int16] {
   self.samples
 }

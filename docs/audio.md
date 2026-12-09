@@ -53,7 +53,7 @@ board's microSD SPI pins.
 | GND | — | GND | ground |
 | 5V | — | Vin | USB 5 V |
 
-- The pins are `@board.max98357a` in `board/board.mbt`; I2S can use other
+- The pins are `@board.max98357a_pins` in `board/board.mbt`; I2S can use other
   pins by changing it.
 - **Speaker:** between the two speaker terminals only. The MAX98357A drives
   them as a bridge (both terminals switch); neither terminal is ground, and

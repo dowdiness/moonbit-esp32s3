@@ -6,9 +6,11 @@ import {
 }
 
 // Values
-pub let i2s_selftest : @i2s.Pins
+pub const USER_LED_PIN : Int32 = 21
 
-pub let max98357a : @i2s.Pins
+pub let i2s_selftest_pins : @i2s.Pins
+
+pub let max98357a_pins : @i2s.Pins
 
 // Errors
 

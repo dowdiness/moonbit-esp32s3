@@ -39,10 +39,6 @@ MOONBIT_FFI_EXPORT uint32_t esp_get_minimum_free_heap_size(void) {
   host_unsupported(__func__);
 }
 
-MOONBIT_FFI_EXPORT int64_t moonbit_esp32s3_allocations(void) { host_unsupported(__func__); }
-
-MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_heap_live_bytes(void) { host_unsupported(__func__); }
-
-MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_heap_peak_bytes(void) { host_unsupported(__func__); }
-
-MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_stack_unused_bytes(void) { host_unsupported(__func__); }
+MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_min_free_stack_bytes(void) {
+  host_unsupported(__func__);
+}

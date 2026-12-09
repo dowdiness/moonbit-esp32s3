@@ -3,10 +3,11 @@ import {
   "dowdiness/moonbit-esp32s3/i2s",
   "dowdiness/moonbit-esp32s3/pcm",
   "dowdiness/moonbit-esp32s3/perf",
+  "dowdiness/moonbit-esp32s3/runtime",
 }
 
 import {
   "moonbitlang/quickcheck" @qc,
-} for "test"
+} for "wbtest"
 
 supported_targets = "+native"

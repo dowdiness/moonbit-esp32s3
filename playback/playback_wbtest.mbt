@@ -11,7 +11,7 @@ test "prop: a report window is the whole number of blocks nearest one second" {
       }) catch {
         _ => return false
       }
-      let blocks = @playback.window_blocks(config)
+      let blocks = blocks_per_window(config)
       let error = (blocks * block_frames - sample_rate).abs()
       blocks >= 1 && (blocks == 1 || error * 2 <= block_frames)
     },

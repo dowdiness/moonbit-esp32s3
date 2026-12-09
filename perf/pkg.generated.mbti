@@ -2,22 +2,24 @@
 package "dowdiness/moonbit-esp32s3/perf"
 
 // Values
-pub const LONGEST_BUCKETED_US : Int32 = 1048575
+pub const MAX_TRACKED_US : Int64 = 1048575
 
 // Errors
 
 // Types and methods
-pub struct Timing {
+pub struct LatencyTracker {
+  budget_us : Int64
   // private fields
 }
-pub fn Timing::Timing(budget_us~ : Int32) -> Self
-pub fn Timing::add(Self, Int32) -> Unit
-pub fn Timing::count(Self) -> Int32
-pub fn Timing::max(Self) -> Int32
-pub fn Timing::mean(Self) -> Double
-pub fn Timing::over_budget(Self) -> Int32
-pub fn Timing::percentile(Self, Int32) -> Int32
-pub fn Timing::reset(Self) -> Unit
+pub fn LatencyTracker::LatencyTracker(budget_us~ : Int64) -> Self
+pub fn LatencyTracker::max_us(Self) -> Int64
+pub fn LatencyTracker::mean_us(Self) -> Double
+pub fn LatencyTracker::over_budget_count(Self) -> Int32
+pub fn LatencyTracker::percentile_us(Self, Int32) -> Int64
+pub fn LatencyTracker::record_us(Self, Int64) -> Unit
+pub fn LatencyTracker::reset(Self) -> Unit
+pub fn LatencyTracker::sample_count(Self) -> Int32
+pub impl Show for LatencyTracker
 
 // Type aliases
 

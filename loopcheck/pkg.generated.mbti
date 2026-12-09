@@ -6,8 +6,6 @@ import {
 }
 
 // Values
-pub fn fill(@pcm.StereoBlock, Int64) -> Unit
-
 pub fn pattern_left(Int64) -> Int16
 
 pub fn pattern_right(Int64) -> Int16
@@ -15,16 +13,23 @@ pub fn pattern_right(Int64) -> Int16
 // Errors
 
 // Types and methods
-pub struct Checker {
+pub struct LoopbackVerifier {
   // private fields
 }
-pub fn Checker::Checker() -> Self
-pub fn Checker::check(Self, @pcm.StereoBlock) -> Unit
-pub fn Checker::first_mismatch(Self) -> Int64
-pub fn Checker::matched(Self) -> Int64
-pub fn Checker::mismatched(Self) -> Int64
-pub fn Checker::passed(Self) -> Bool
-pub fn Checker::silent_frames(Self) -> Int64
+pub fn LoopbackVerifier::LoopbackVerifier() -> Self
+pub fn LoopbackVerifier::first_mismatch_frame(Self) -> Int64?
+pub fn LoopbackVerifier::latency_frames(Self) -> Int64
+pub fn LoopbackVerifier::matched_frames(Self) -> Int64
+pub fn LoopbackVerifier::mismatched_frames(Self) -> Int64
+pub fn LoopbackVerifier::passed(Self) -> Bool
+pub fn LoopbackVerifier::verify(Self, @pcm.StereoBlock) -> Unit
+pub impl Show for LoopbackVerifier
+
+pub struct PatternGenerator {
+  // private fields
+}
+pub fn PatternGenerator::PatternGenerator() -> Self
+pub fn PatternGenerator::fill(Self, @pcm.StereoBlock) -> Unit
 
 // Type aliases
 
