@@ -5,7 +5,7 @@ import {
   "dowdiness/moonbit-esp32s3/i2s",
   "dowdiness/moonbit-esp32s3/loopcheck",
   "dowdiness/moonbit-esp32s3/pcm",
-  "dowdiness/moonbit-esp32s3/playback",
+  "dowdiness/moonbit-esp32s3/runtime",
 }
 
 supported_targets = "+native"

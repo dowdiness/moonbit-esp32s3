@@ -10,13 +10,15 @@ import {
 // Errors
 
 // Types and methods
-pub struct EdgeCounter {
+pub struct RisingEdgeCounter {
+  pin : Int32
   // private fields
 }
-pub fn EdgeCounter::EdgeCounter(Int32) -> Self raise @esp.EspError
-pub fn EdgeCounter::clear(Self) -> Unit raise @esp.EspError
-pub fn EdgeCounter::close(Self) -> Unit raise @esp.EspError
-pub fn EdgeCounter::count(Self) -> Int64 raise @esp.EspError
+pub fn RisingEdgeCounter::RisingEdgeCounter(pin~ : Int32) -> Self raise @esp.EspError
+pub fn RisingEdgeCounter::close(Self) -> Unit raise @esp.EspError
+pub fn RisingEdgeCounter::count(Self) -> Int64 raise @esp.EspError
+pub fn RisingEdgeCounter::reset(Self) -> Unit raise @esp.EspError
+pub fn[T] RisingEdgeCounter::with_pin(pin~ : Int32, (Self) -> T raise) -> T raise
 
 // Type aliases
 

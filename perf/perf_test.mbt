@@ -1,11 +1,11 @@
 ///|
 /// A duration: mostly a realistic few microseconds to milliseconds, sometimes
-/// any Int.
-fn duration(bits : Int32) -> Int32 {
+/// larger values.
+fn duration(bits : Int32) -> Int64 {
   match (bits % 4 + 4) % 4 {
-    0 => bits
-    1 => (bits / 4 % 16 + 16) % 16
-    _ => (bits / 4 % 20_000 + 20_000) % 20_000
+    0 => bits.to_int64()
+    1 => ((bits / 4 % 16 + 16) % 16).to_int64()
+    _ => ((bits / 4 % 20_000 + 20_000) % 20_000).to_int64()
   }
 }
 
@@ -14,41 +14,42 @@ test "prop: a window agrees with its sorted durations" {
   @qc.quick_check_fn(
     (input : (Int32, Array[Int32], Int32)) => {
       let budget_us = duration(input.0)
-      let durations = input.1.map(duration).filter(us => us >= 0)
+      let durations = input.1.map(duration).filter(us => us >= 0L)
       let percent = (input.2 % 100 + 100) % 100 + 1
-      let timing = @perf.Timing(budget_us~)
+      let tracker = @perf.LatencyTracker(budget_us~)
       for us in durations {
-        timing.add(us)
+        tracker.record_us(us)
       }
       let sorted = durations.copy()
       sorted.sort()
       let count = sorted.length()
       guard count > 0 else {
-        timing.count() == 0 &&
-        timing.mean() == 0.0 &&
-        timing.max() == 0 &&
-        timing.over_budget() == 0 &&
-        timing.percentile(percent) == 0
+        tracker.sample_count() == 0 &&
+        tracker.mean_us() == 0.0 &&
+        tracker.max_us() == 0L &&
+        tracker.over_budget_count() == 0 &&
+        tracker.percentile_us(percent) == 0L
       }
-      let total = sorted.fold(init=0L, (sum, us) => sum + us.to_int64())
+      let total = sorted.fold(init=0L, (sum, us) => sum + us)
       // Nearest rank: the smallest duration with at least `percent`% of the
       // window at or below it.
       let exact = sorted[((percent * count + 99) / 100).clamp(min=1, max=count) -
         1]
-      let reported = timing.percentile(percent)
-      let bounded = if exact < 16 {
+      let reported = tracker.percentile_us(percent)
+      let bounded = if exact < 16L {
         reported == exact
-      } else if exact > @perf.LONGEST_BUCKETED_US {
+      } else if exact > @perf.MAX_TRACKED_US {
         reported == sorted[count - 1]
       } else {
         reported >= exact && reported.to_double() <= exact.to_double() * 1.0625
       }
-      timing.count() == count &&
-      timing.mean() == total.to_double() / count.to_double() &&
-      timing.max() == sorted[count - 1] &&
-      timing.over_budget() == durations.filter(us => us > budget_us).length() &&
+      tracker.sample_count() == count &&
+      tracker.mean_us() == total.to_double() / count.to_double() &&
+      tracker.max_us() == sorted[count - 1] &&
+      tracker.over_budget_count() ==
+      durations.filter(us => us > budget_us).length() &&
       bounded &&
-      reported <= timing.max()
+      reported <= tracker.max_us()
     },
     max_success=500,
   )
@@ -57,22 +58,22 @@ test "prop: a window agrees with its sorted durations" {
 ///|
 test "prop: reset gives a window that only sees later durations" {
   @qc.quick_check_fn((input : (Array[Int32], Array[Int32])) => {
-    let before = input.0.map(duration).filter(us => us >= 0)
-    let after = input.1.map(duration).filter(us => us >= 0)
-    let reused = @perf.Timing(budget_us=1000)
-    let fresh = @perf.Timing(budget_us=1000)
+    let before = input.0.map(duration).filter(us => us >= 0L)
+    let after = input.1.map(duration).filter(us => us >= 0L)
+    let reused = @perf.LatencyTracker(budget_us=1000L)
+    let fresh = @perf.LatencyTracker(budget_us=1000L)
     for us in before {
-      reused.add(us)
+      reused.record_us(us)
     }
     reused.reset()
     for us in after {
-      reused.add(us)
-      fresh.add(us)
+      reused.record_us(us)
+      fresh.record_us(us)
     }
-    reused.count() == fresh.count() &&
-    reused.mean() == fresh.mean() &&
-    reused.max() == fresh.max() &&
-    reused.over_budget() == fresh.over_budget() &&
-    [1, 50, 99, 100].all(p => reused.percentile(p) == fresh.percentile(p))
+    reused.sample_count() == fresh.sample_count() &&
+    reused.mean_us() == fresh.mean_us() &&
+    reused.max_us() == fresh.max_us() &&
+    reused.over_budget_count() == fresh.over_budget_count() &&
+    [1, 50, 99, 100].all(p => reused.percentile_us(p) == fresh.percentile_us(p))
   })
 }

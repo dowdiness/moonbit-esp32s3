@@ -19,18 +19,18 @@ fn expected_error(
   dma_blocks : Int32,
 ) -> @i2s.ConfigError? {
   if port != 0 && port != 1 {
-    Some(Port(port))
+    Some(InvalidPort(port))
   } else if sample_rate <= 0 {
-    Some(SampleRate(sample_rate))
+    Some(InvalidSampleRate(sample_rate))
   } else if block_frames < 1 || block_frames > 1023 {
     // One block is one DMA buffer: at most 4092 bytes of 4-byte frames.
-    Some(BlockFrames(block_frames))
+    Some(InvalidBlockFrames(block_frames))
   } else if dma_blocks < 2 || dma_blocks > 16 {
-    Some(DmaBlocks(dma_blocks))
+    Some(InvalidDmaBlocks(dma_blocks))
   } else if pins.bclk == pins.ws ||
     pins.bclk == pins.dout ||
     pins.ws == pins.dout {
-    Some(PinsNotDistinct(pins))
+    Some(DuplicatePins(pins))
   } else {
     None
   }
@@ -64,14 +64,15 @@ test "prop: a configuration is accepted exactly when in range, as given" {
         error => return Some(error) == expected
       }
       expected is None &&
-      config.sample_rate() == sample_rate &&
-      config.block_frames() == block_frames &&
-      config.dma_blocks() == dma_blocks &&
-      config.port() == port &&
-      config.pins() == pins &&
-      config.block_us() ==
+      config.sample_rate == sample_rate &&
+      config.block_frames == block_frames &&
+      config.dma_blocks == dma_blocks &&
+      config.port == port &&
+      config.pins == pins &&
+      config.block_duration_us() ==
       block_frames.to_double() * 1_000_000.0 / sample_rate.to_double() &&
-      config.new_block().frames() == block_frames
+      config.ring_duration_us() ==
+      config.block_duration_us() * dma_blocks.to_double()
     },
     max_success=2000,
   )
@@ -84,5 +85,33 @@ test "defaults: port 0 and a ring of 4 blocks" {
     ws: 8,
     dout: 9,
   })
-  assert_eq((config.port(), config.dma_blocks()), (0, 4))
+  assert_eq((config.port, config.dma_blocks), (0, 4))
+}
+
+///|
+test "dma counters subtraction computes window delta" {
+  let before : @i2s.DmaCounters = { blocks_sent: 100L, underflows: 2L, }
+  let after : @i2s.DmaCounters = { blocks_sent: 475L, underflows: 3L, }
+  assert_eq(after - before, { blocks_sent: 375L, underflows: 1L, })
+}
+
+///|
+test "prop: blocks_for_seconds(1) is the whole number of blocks nearest one second" {
+  @qc.quick_check_fn(
+    (input : (UInt32, UInt16)) => {
+      let sample_rate = (input.0 % 200_000U).reinterpret_as_int() + 1
+      let block_frames = input.1.to_int() % 1023 + 1
+      let config = @i2s.Config(sample_rate~, block_frames~, pins={
+        bclk: 7,
+        ws: 8,
+        dout: 9,
+      }) catch {
+        _ => return false
+      }
+      let blocks = config.blocks_for_seconds(1)
+      let error = (blocks * block_frames - sample_rate).abs()
+      blocks >= 1 && (blocks == 1 || error * 2 <= block_frames)
+    },
+    max_success=2000,
+  )
 }

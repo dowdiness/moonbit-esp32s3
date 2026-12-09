@@ -5,6 +5,7 @@
 
 ///|
 /// An ESP-IDF call failed with this `esp_err_t`.
+#derive(Debug, Eq)
 pub(all) suberror EspError {
   EspError(Int32)
 }
@@ -25,26 +26,48 @@ extern "c" fn ffi_gpio_write(pin : Int32, high : Bool) -> Unit = "moonbit_esp32s
 extern "c" fn ffi_sleep_ms(ms : Int32) -> Unit = "moonbit_esp32s3_sleep_ms"
 
 ///|
-/// A GPIO configured as a push-pull output.
-pub struct OutputPin {
-  priv pin : Int32
+extern "c" fn ffi_free_heap_bytes() -> UInt32 = "esp_get_free_heap_size"
+
+///|
+extern "c" fn ffi_min_free_heap_bytes() -> UInt32 = "esp_get_minimum_free_heap_size"
+
+///|
+extern "c" fn ffi_min_free_stack_bytes() -> Int32 = "moonbit_esp32s3_min_free_stack_bytes"
+
+///|
+/// Electrical logic level on a GPIO pin.
+#derive(Debug, Eq)
+pub(all) enum LogicLevel {
+  Low
+  High
 }
 
 ///|
-/// Reset `pin`, drive it to `high`, then enable it as an output, so the pin
+/// A GPIO configured as a push-pull output.
+pub struct OutputPin {
+  pin : Int32
+}
+
+///|
+/// Reset `pin`, drive it to `initial`, then enable it as an output, so the pin
 /// never glitches to the other level.
 pub fn OutputPin::OutputPin(
-  pin : Int32,
-  high~ : Bool,
+  pin~ : Int32,
+  initial~ : LogicLevel,
 ) -> OutputPin raise EspError {
-  let code = ffi_gpio_output(pin, high)
+  let code = ffi_gpio_output(pin, initial is High)
   guard code == 0 else { raise EspError(code) }
   { pin, }
 }
 
 ///|
-pub fn OutputPin::write(self : OutputPin, high : Bool) -> Unit {
-  ffi_gpio_write(self.pin, high)
+pub fn OutputPin::set_high(self : OutputPin) -> Unit {
+  ffi_gpio_write(self.pin, true)
+}
+
+///|
+pub fn OutputPin::set_low(self : OutputPin) -> Unit {
+  ffi_gpio_write(self.pin, false)
 }
 
 ///|
@@ -64,26 +87,27 @@ pub extern "c" fn uptime_us() -> Int64 = "esp_timer_get_time"
 pub extern "c" fn random() -> UInt32 = "esp_random"
 
 ///|
-/// Free heap bytes in all regions (`esp_get_free_heap_size`).
-pub extern "c" fn free_heap() -> UInt32 = "esp_get_free_heap_size"
+/// ESP-IDF heap and FreeRTOS task stack headroom.
+#derive(Debug, Eq)
+pub(all) struct HeapInfo {
+  free_bytes : UInt32
+  min_free_bytes : UInt32
+  min_free_stack_bytes : Int32
+}
 
 ///|
-/// The lowest `free_heap` since boot (`esp_get_minimum_free_heap_size`).
-pub extern "c" fn min_free_heap() -> UInt32 = "esp_get_minimum_free_heap_size"
+pub impl Show for HeapInfo with fn output(self, logger) {
+  logger.write_string(
+    "free=\{self.free_bytes} min_free=\{self.min_free_bytes} stack_min_free=\{self.min_free_stack_bytes}",
+  )
+}
 
 ///|
-/// MoonBit allocations since boot. Only the MoonBit runtime's allocations are
-/// counted (components/moonbit/moonbit_alloc.c), not ESP-IDF's.
-pub extern "c" fn moonbit_allocations() -> Int64 = "moonbit_esp32s3_allocations"
-
-///|
-/// Bytes of MoonBit objects alive now, as allocated block sizes.
-pub extern "c" fn moonbit_heap_live_bytes() -> Int32 = "moonbit_esp32s3_heap_live_bytes"
-
-///|
-/// The most `moonbit_heap_live_bytes` has been since boot.
-pub extern "c" fn moonbit_heap_peak_bytes() -> Int32 = "moonbit_esp32s3_heap_peak_bytes"
-
-///|
-/// The least stack the calling task has had unused since it started.
-pub extern "c" fn stack_unused_bytes() -> Int32 = "moonbit_esp32s3_stack_unused_bytes"
+/// Read the current ESP-IDF heap and main-task stack headroom.
+pub fn heap_info() -> HeapInfo {
+  {
+    free_bytes: ffi_free_heap_bytes(),
+    min_free_bytes: ffi_min_free_heap_bytes(),
+    min_free_stack_bytes: ffi_min_free_stack_bytes(),
+  }
+}

@@ -1,0 +1,30 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moonbit-esp32s3/audiobench"
+
+import {
+  "dowdiness/moonbit-esp32s3/i2s",
+  "dowdiness/moonbit-esp32s3/pcm",
+  "dowdiness/moonbit-esp32s3/perf",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn run(@i2s.Output, fill~ : (@pcm.StereoBlock) -> Unit, stages? : Array[Stage], limit? : RunLimit) -> Unit raise @i2s.I2sError
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum RunLimit {
+  Forever
+  Windows(Int32)
+}
+
+pub(all) struct Stage {
+  name : String
+  tracker : @perf.LatencyTracker
+}
+
+// Type aliases
+
+// Traits

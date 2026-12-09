@@ -4,7 +4,7 @@ import {
   "dowdiness/moonbit-esp32s3/i2s",
   "dowdiness/moonbit-esp32s3/pcm",
   "dowdiness/moonbit-esp32s3/perf",
-  "dowdiness/moonbit-esp32s3/playback",
+  "dowdiness/moonbit-esp32s3/audiobench",
   "dowdiness/moonbit-esp32s3-moondsp/tone",
   "dowdiness/moondsp/dsp",
   "moonbitlang/core/math",

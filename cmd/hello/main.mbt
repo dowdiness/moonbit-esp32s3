@@ -26,11 +26,11 @@ fn main {
 
   // Every MoonBit allocation is freed by reference counting, so the free heap
   // after the rounds equals the free heap before them.
-  let before = @esp.free_heap()
+  let before = @esp.heap_info().free_bytes
   for i in 0..<HEAP_ROUNDS {
     ignore(@selftest.report(seed + i))
   }
-  let after = @esp.free_heap()
+  let after = @esp.heap_info().free_bytes
   println(
     "heap check: \{if before == after { "OK" } else { "LEAK" }} (free before=\{before} after=\{after})",
   )

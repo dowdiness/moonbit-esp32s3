@@ -1,37 +1,47 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "dowdiness/moonbit-esp32s3/esp"
 
+import {
+  "moonbitlang/core/debug",
+}
+
 // Values
-pub fn free_heap() -> UInt32
-
-pub fn min_free_heap() -> UInt32
-
-pub fn moonbit_allocations() -> Int64
-
-pub fn moonbit_heap_live_bytes() -> Int32
-
-pub fn moonbit_heap_peak_bytes() -> Int32
+pub fn heap_info() -> HeapInfo
 
 pub fn random() -> UInt32
 
 pub fn sleep_ms(Int32) -> Unit
 
-pub fn stack_unused_bytes() -> Int32
-
 pub fn uptime_us() -> Int64
 
 // Errors
+#derive(Eq, @debug.Debug)
 pub(all) suberror EspError {
   EspError(Int32)
 }
 pub impl Show for EspError
 
 // Types and methods
-pub struct OutputPin {
-  // private fields
+#derive(Eq, @debug.Debug)
+pub(all) struct HeapInfo {
+  free_bytes : UInt32
+  min_free_bytes : UInt32
+  min_free_stack_bytes : Int32
 }
-pub fn OutputPin::OutputPin(Int32, high~ : Bool) -> Self raise EspError
-pub fn OutputPin::write(Self, Bool) -> Unit
+pub impl Show for HeapInfo
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LogicLevel {
+  Low
+  High
+}
+
+pub struct OutputPin {
+  pin : Int32
+}
+pub fn OutputPin::OutputPin(pin~ : Int32, initial~ : LogicLevel) -> Self raise EspError
+pub fn OutputPin::set_high(Self) -> Unit
+pub fn OutputPin::set_low(Self) -> Unit
 
 // Type aliases
 

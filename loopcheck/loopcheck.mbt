@@ -1,4 +1,5 @@
-// A test signal for I2S loopback and a checker for what comes back.
+// A test signal generator for I2S loopback and a matching verifier for what
+// comes back.
 
 ///|
 fn pattern_value(frame : Int64) -> Int32 {
@@ -7,100 +8,133 @@ fn pattern_value(frame : Int64) -> Int32 {
 
 ///|
 /// Frame `frame`'s left sample of the test signal.
-pub fn pattern_left(frame : Int64) -> Int16 {
+fn pattern_left(frame : Int64) -> Int16 {
   Int16::from_int(pattern_value(frame) - 32768)
 }
 
 ///|
 /// Frame `frame`'s right sample of the test signal.
-pub fn pattern_right(frame : Int64) -> Int16 {
+fn pattern_right(frame : Int64) -> Int16 {
   Int16::from_int((pattern_value(frame) ^ 0x5A5A) - 32768)
 }
 
 ///|
-/// Fill `block` with the test signal from frame `first_frame` on.
-pub fn fill(block : @pcm.StereoBlock, first_frame : Int64) -> Unit {
-  for frame in 0..<block.frames() {
+/// Generates consecutive blocks of the deterministic stereo loopback pattern.
+pub struct PatternGenerator {
+  priv mut next_frame : Int64
+}
+
+///|
+pub fn PatternGenerator::PatternGenerator() -> PatternGenerator {
+  { next_frame: 0L, }
+}
+
+///|
+/// Fill `block` with the next `block.frame_count()` frames of the test signal.
+pub fn PatternGenerator::fill(
+  self : PatternGenerator,
+  block : @pcm.StereoBlock,
+) -> Unit {
+  let first_frame = self.next_frame
+  let count = block.frame_count()
+  for frame in 0..<count {
     let n = first_frame + frame.to_int64()
-    block.set(frame, left=pattern_left(n), right=pattern_right(n))
+    block.set_frame(frame, left=pattern_left(n), right=pattern_right(n))
   }
+  self.next_frame = first_frame + count.to_int64()
 }
 
 ///|
-/// Compares received frames with the test signal: silence until the signal's
-/// first frame, then every frame of the signal in order.
-pub struct Checker {
-  priv mut silent_frames : Int64
+/// Compares received frames with the test signal: leading silence until the
+/// signal's first frame, then every frame of the signal in order.
+pub struct LoopbackVerifier {
+  priv mut latency_frames : Int64
   priv mut locked : Bool
-  priv mut next : Int64
-  priv mut received : Int64
-  priv mut matched : Int64
-  priv mut mismatched : Int64
-  priv mut first_mismatch : Int64
+  priv mut next_frame : Int64
+  priv mut received_frames : Int64
+  priv mut matched_frames : Int64
+  priv mut mismatched_frames : Int64
+  priv mut first_mismatch_frame : Int64?
 }
 
 ///|
-pub fn Checker::Checker() -> Checker {
+pub fn LoopbackVerifier::LoopbackVerifier() -> LoopbackVerifier {
   {
-    silent_frames: 0,
+    latency_frames: 0L,
     locked: false,
-    next: 0,
-    received: 0,
-    matched: 0,
-    mismatched: 0,
-    first_mismatch: -1,
+    next_frame: 0L,
+    received_frames: 0L,
+    matched_frames: 0L,
+    mismatched_frames: 0L,
+    first_mismatch_frame: None,
   }
 }
 
 ///|
-pub fn Checker::check(self : Checker, block : @pcm.StereoBlock) -> Unit {
-  for frame in 0..<block.frames() {
+pub fn LoopbackVerifier::verify(
+  self : LoopbackVerifier,
+  block : @pcm.StereoBlock,
+) -> Unit {
+  for frame in 0..<block.frame_count() {
     let left = block.left(frame)
     let right = block.right(frame)
     if !self.locked && left == 0 && right == 0 {
-      self.silent_frames += 1
-    } else if left == pattern_left(self.next) &&
-      right == pattern_right(self.next) {
+      self.latency_frames += 1L
+    } else if left == pattern_left(self.next_frame) &&
+      right == pattern_right(self.next_frame) {
       self.locked = true
-      self.next += 1
-      self.matched += 1
+      self.next_frame += 1L
+      self.matched_frames += 1L
     } else {
-      if self.first_mismatch < 0 {
-        self.first_mismatch = self.received
+      if self.first_mismatch_frame is None {
+        self.first_mismatch_frame = Some(self.received_frames)
       }
-      self.mismatched += 1
+      self.mismatched_frames += 1L
       if self.locked {
-        self.next += 1
+        self.next_frame += 1L
       }
     }
-    self.received += 1
+    self.received_frames += 1L
   }
 }
 
 ///|
 /// The signal arrived and every frame since matched.
-pub fn Checker::passed(self : Checker) -> Bool {
-  self.locked && self.mismatched == 0
+pub fn LoopbackVerifier::passed(self : LoopbackVerifier) -> Bool {
+  self.locked && self.mismatched_frames == 0L
 }
 
 ///|
 /// Silent frames received before the signal: the loop's latency.
-pub fn Checker::silent_frames(self : Checker) -> Int64 {
-  self.silent_frames
+pub fn LoopbackVerifier::latency_frames(self : LoopbackVerifier) -> Int64 {
+  self.latency_frames
 }
 
 ///|
-pub fn Checker::matched(self : Checker) -> Int64 {
-  self.matched
+pub fn LoopbackVerifier::matched_frames(self : LoopbackVerifier) -> Int64 {
+  self.matched_frames
 }
 
 ///|
-pub fn Checker::mismatched(self : Checker) -> Int64 {
-  self.mismatched
+pub fn LoopbackVerifier::mismatched_frames(self : LoopbackVerifier) -> Int64 {
+  self.mismatched_frames
 }
 
 ///|
-/// Index among received frames of the first wrong one, or -1.
-pub fn Checker::first_mismatch(self : Checker) -> Int64 {
-  self.first_mismatch
+/// Index among received frames of the first wrong one, or `None`.
+pub fn LoopbackVerifier::first_mismatch_frame(
+  self : LoopbackVerifier,
+) -> Int64? {
+  self.first_mismatch_frame
+}
+
+///|
+pub impl Show for LoopbackVerifier with fn output(self, logger) {
+  let first = match self.first_mismatch_frame {
+    Some(frame) => frame.to_string()
+    None => "none"
+  }
+  logger.write_string(
+    "latency_frames=\{self.latency_frames} matched=\{self.matched_frames} mismatched=\{self.mismatched_frames} first_mismatch=\{first}",
+  )
 }

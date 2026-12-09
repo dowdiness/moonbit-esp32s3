@@ -13,7 +13,7 @@ fn main {
   let config = @i2s.Config(
     sample_rate=SAMPLE_RATE,
     block_frames=BLOCK_FRAMES,
-    pins=@board.max98357a,
+    pins=@board.max98357a_pins,
   ) catch {
     error => abort("\{error}")
   }
@@ -24,26 +24,27 @@ fn main {
     error => abort("\{error}")
   }
   let demo = @tone.Demo(context)
-  let budget_us = config.block_us().floor().to_int()
-  let render = @perf.Timing(budget_us~)
-  let convert = @perf.Timing(budget_us~)
+  let budget_us = config.block_duration_us().floor().to_int64()
+  let render = @perf.LatencyTracker(budget_us~)
+  let convert = @perf.LatencyTracker(budget_us~)
   let fill = (block : @pcm.StereoBlock) => {
     let start = @esp.uptime_us()
     demo.render()
-    render.add(@playback.elapsed_us(start))
+    render.record_us(@esp.uptime_us() - start)
     let start = @esp.uptime_us()
     @tone.write_mono(block, demo.buffer(), @tone.GAIN)
-    convert.add(@playback.elapsed_us(start))
+    convert.record_us(@esp.uptime_us() - start)
   }
   println(
     "demo: a 16 s loop of 0-4 s vibrato, 4-8 s waveforms (sine, triangle, saw, square), 8-12 s chord, 12-16 s filtered arpeggio",
   )
-  @playback.print_config(config, "moondsp demo")
-  let output = config.open().start() catch { error => abort("\{error}") }
-  @playback.run(output, config.new_block(), fill~, stages=[
-    ("render", render),
-    ("convert", convert),
-  ]) catch {
+  println("audio moondsp demo: \{config}")
+  @i2s.Output::with_output(config, output => {
+    @audiobench.run(output, fill~, stages=[
+      { name: "render", tracker: render, },
+      { name: "convert", tracker: convert, },
+    ])
+  }) catch {
     error => abort("\{error}")
   }
 }

@@ -8,7 +8,7 @@ pub fn write_mono(
   samples : @dsp.AudioBuffer,
   gain : Double,
 ) -> Unit {
-  for frame in 0..<block.frames() {
+  for frame in 0..<block.frame_count() {
     block.set_mono(frame, @pcm.from_double(gain * samples.get(frame)))
   }
 }

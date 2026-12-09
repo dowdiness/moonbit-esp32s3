@@ -8,13 +8,13 @@ A complete program that flashes the active-low user LED once a second:
 
 ```moonbit
 fn main {
-  let led = @esp.OutputPin(21, high=true) catch {
+  let led = @esp.OutputPin(pin=21, initial=High) catch {
     error => abort("LED: \{error}")
   }
   while true {
-    led.write(false) // the user LED is lit when the pin is low
+    led.set_low() // the user LED is lit when the pin is low
     @esp.sleep_ms(80)
-    led.write(true)
+    led.set_high()
     @esp.sleep_ms(920)
   }
 }

@@ -113,7 +113,7 @@ test "prop: from_float clips like from_double and differs by at most one step" {
 test "prop: a stereo block stores frame i at 2i (left) and 2i + 1 (right)" {
   @qc.quick_check_fn((input : (UInt16, Array[(Int32, Int16, Int16, Bool)])) => {
     let frames = input.0.to_int() % 64 + 1
-    let block = @pcm.StereoBlock(frames)
+    let block = @pcm.StereoBlock(frames~)
     let model : Array[Int16] = Array::make(2 * frames, 0)
     for write in input.1 {
       let (frame, left, right, mono) = write
@@ -123,13 +123,13 @@ test "prop: a stereo block stores frame i at 2i (left) and 2i + 1 (right)" {
         model[2 * frame] = left
         model[2 * frame + 1] = left
       } else {
-        block.set(frame, left~, right~)
+        block.set_frame(frame, left~, right~)
         model[2 * frame] = left
         model[2 * frame + 1] = right
       }
     }
-    block.frames() == frames &&
-    Array::from_fixed_array(block.samples()) == model &&
+    block.frame_count() == frames &&
+    Array::from_fixed_array(block.interleaved_samples()) == model &&
     Array::makei(frames, i => (block.left(i), block.right(i))) ==
     Array::makei(frames, i => (model[2 * i], model[2 * i + 1]))
   })

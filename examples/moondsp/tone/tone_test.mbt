@@ -17,7 +17,7 @@ test "prop: write_mono puts the converted, scaled sample on both channels" {
     // Samples and gain spread over -2.0..2.0, so some clip.
     let samples = input.0.map(x => 4.0 * x - 2.0)
     let gain = 4.0 * input.1 - 2.0
-    let block = @pcm.StereoBlock(samples.length())
+    let block = @pcm.StereoBlock(frames=samples.length())
     @tone.write_mono(
       block,
       @dsp.AudioBuffer::adopt(FixedArray::from_array(samples)),

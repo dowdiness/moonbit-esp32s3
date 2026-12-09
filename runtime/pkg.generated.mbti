@@ -1,0 +1,26 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moonbit-esp32s3/runtime"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn alloc_stats() -> AllocStats
+
+pub fn allocation_count() -> Int64
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AllocStats {
+  allocations : Int64
+  live_bytes : Int32
+  peak_bytes : Int32
+}
+pub impl Show for AllocStats
+
+// Type aliases
+
+// Traits
