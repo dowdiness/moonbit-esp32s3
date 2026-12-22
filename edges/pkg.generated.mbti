@@ -15,10 +15,9 @@ pub struct RisingEdgeCounter {
   // private fields
 }
 pub fn RisingEdgeCounter::RisingEdgeCounter(pin~ : Int32) -> Self raise @esp.EspError
-pub fn RisingEdgeCounter::close(Self) -> Unit raise @esp.EspError
+pub fn RisingEdgeCounter::close(Self) -> Unit
 pub fn RisingEdgeCounter::count(Self) -> Int64 raise @esp.EspError
 pub fn RisingEdgeCounter::reset(Self) -> Unit raise @esp.EspError
-pub fn[T] RisingEdgeCounter::with_pin(pin~ : Int32, (Self) -> T raise) -> T raise
 
 // Type aliases
 

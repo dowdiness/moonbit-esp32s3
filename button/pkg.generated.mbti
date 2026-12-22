@@ -1,0 +1,36 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moonbit-esp32s3/button"
+
+import {
+  "dowdiness/moonbit-esp32s3/esp",
+  "dowdiness/moonbit-esp32s3/time",
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct Button {
+  // private fields
+}
+pub fn Button::Button(pin~ : Int32) -> Self raise @esp.EspError
+pub fn Button::poll(Self) -> Change?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Change {
+  Pressed
+  Released
+}
+
+pub struct Debouncer {
+  settling_time : @time.Duration
+  // private fields
+}
+pub fn Debouncer::Debouncer(settling_time? : @time.Duration) -> Self
+pub fn Debouncer::read(Self, Bool, now~ : @time.Instant) -> Change?
+
+// Type aliases
+
+// Traits

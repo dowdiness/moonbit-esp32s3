@@ -6,6 +6,7 @@ import {
   "dowdiness/moonbit-esp32s3/loopcheck",
   "dowdiness/moonbit-esp32s3/pcm",
   "dowdiness/moonbit-esp32s3/runtime",
+  "dowdiness/moonbit-esp32s3/time",
 }
 
 supported_targets = "+native"

@@ -22,18 +22,14 @@ extern "c" fn counter_count(counter : Counter) -> Int64 = "moonbit_esp32s3_edges
 
 ///|
 #borrow(counter)
-extern "c" fn counter_close(counter : Counter) -> Int32 = "moonbit_esp32s3_edges_close"
+extern "c" fn counter_close(counter : Counter) -> Unit = "moonbit_esp32s3_edges_close"
 
 ///|
 /// Counts rising edges on a GPIO pin using the hardware PCNT peripheral.
 pub struct RisingEdgeCounter {
   pin : Int32
   priv counter : Counter
-}
-
-///|
-fn check(code : Int32) -> Unit raise @esp.EspError {
-  guard code == 0 else { raise @esp.EspError(code) }
+  priv mut is_closed : Bool
 }
 
 ///|
@@ -42,24 +38,13 @@ pub fn RisingEdgeCounter::RisingEdgeCounter(
   pin~ : Int32,
 ) -> RisingEdgeCounter raise @esp.EspError {
   let counter = counter_new()
-  check(counter_open(counter, pin))
-  { pin, counter, }
+  @esp.check(counter_open(counter, pin))
+  { pin, counter, is_closed: false, }
 }
 
 ///|
-/// Open a rising-edge counter on `pin`, run `body`, and always release the
-/// counter on return or error.
-pub fn[T] RisingEdgeCounter::with_pin(
-  pin~ : Int32,
-  body : (RisingEdgeCounter) -> T raise,
-) -> T raise {
-  let counter = RisingEdgeCounter(pin~)
-  let result = {
-    errdefer (counter.close() catch { _ => () })
-    body(counter)
-  }
-  counter.close()
-  result
+fn RisingEdgeCounter::check_open(self : RisingEdgeCounter) -> Unit {
+  guard !self.is_closed else { abort("the edge counter is closed") }
 }
 
 ///|
@@ -67,22 +52,26 @@ pub fn[T] RisingEdgeCounter::with_pin(
 pub fn RisingEdgeCounter::reset(
   self : RisingEdgeCounter,
 ) -> Unit raise @esp.EspError {
-  check(counter_clear(self.counter))
+  self.check_open()
+  @esp.check(counter_clear(self.counter))
 }
 
 ///|
 pub fn RisingEdgeCounter::count(
   self : RisingEdgeCounter,
 ) -> Int64 raise @esp.EspError {
+  self.check_open()
   let count = counter_count(self.counter)
   guard count >= 0L else { raise @esp.EspError((-count).to_int()) }
   count
 }
 
 ///|
-/// Release the counter; the value cannot be used afterwards.
-pub fn RisingEdgeCounter::close(
-  self : RisingEdgeCounter,
-) -> Unit raise @esp.EspError {
-  check(counter_close(self.counter))
+/// Release the counter. It cannot be used afterwards, except to close it again,
+/// which does nothing.
+pub fn RisingEdgeCounter::close(self : RisingEdgeCounter) -> Unit {
+  if !self.is_closed {
+    self.is_closed = true
+    counter_close(self.counter)
+  }
 }

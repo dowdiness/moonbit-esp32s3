@@ -2,19 +2,27 @@
 package "dowdiness/moonbit-esp32s3/board"
 
 import {
+  "dowdiness/moonbit-esp32s3/esp",
   "dowdiness/moonbit-esp32s3/i2s",
 }
 
 // Values
-pub const USER_LED_PIN : Int32 = 21
+pub const TALK_BUTTON_PIN : Int32 = 44
 
-pub let i2s_selftest_pins : @i2s.Pins
+pub let amplifier_pins : @i2s.OutputPins
 
-pub let max98357a_pins : @i2s.Pins
+pub let microphone_pins : @i2s.InputPins
+
+pub let selftest_pins : @i2s.OutputPins
 
 // Errors
 
 // Types and methods
+pub struct UserLed {
+  // private fields
+}
+pub fn UserLed::UserLed() -> Self raise @esp.EspError
+pub fn UserLed::set_lit(Self, Bool) -> Unit
 
 // Type aliases
 

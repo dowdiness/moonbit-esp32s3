@@ -6,20 +6,20 @@ import {
 }
 
 // Values
-pub fn alloc_stats() -> AllocStats
-
 pub fn allocation_count() -> Int64
+
+pub fn allocation_stats() -> AllocationStats
 
 // Errors
 
 // Types and methods
 #derive(Eq, @debug.Debug)
-pub(all) struct AllocStats {
+pub(all) struct AllocationStats {
   allocations : Int64
   live_bytes : Int32
   peak_bytes : Int32
 }
-pub impl Show for AllocStats
+pub impl Show for AllocationStats
 
 // Type aliases
 

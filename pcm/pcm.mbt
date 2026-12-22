@@ -103,3 +103,68 @@ pub fn StereoBlock::interleaved_samples(
 ) -> FixedArray[Int16] {
   self.samples
 }
+
+///|
+/// A fixed-size buffer of 16-bit mono PCM: what a microphone records and a
+/// voice service sends.
+#derive(Debug, Eq)
+pub struct MonoBlock {
+  priv samples : FixedArray[Int16]
+}
+
+///|
+/// `frames` frames of silence.
+pub fn MonoBlock::MonoBlock(frames~ : Int32) -> MonoBlock {
+  guard frames > 0 else { abort("MonoBlock: \{frames} frames") }
+  { samples: FixedArray::make(frames, 0), }
+}
+
+///|
+pub fn MonoBlock::frame_count(self : MonoBlock) -> Int32 {
+  self.samples.length()
+}
+
+///|
+/// The samples themselves, for audio drivers to read or fill.
+pub fn MonoBlock::samples(self : MonoBlock) -> FixedArray[Int16] {
+  self.samples
+}
+
+///|
+/// Root mean square level from 0.0 (silence) to 1.0 (full scale). A full-scale
+/// sine is about 0.707.
+pub fn MonoBlock::rms(self : MonoBlock) -> Float {
+  // Integers until the end: exact, and the chip has no Double FPU.
+  let mut sum_of_squares = 0L
+  for sample in self.samples {
+    let sample = sample.to_int()
+    sum_of_squares += (sample * sample).to_int64()
+  }
+  let mean = sum_of_squares.to_double() / self.frame_count().to_double()
+  let level = Float::from_double(mean.sqrt() / FULL_SCALE.to_double())
+  // -32768 is one step beyond full scale.
+  if level > 1.0 {
+    1.0
+  } else {
+    level
+  }
+}
+
+///|
+/// Put this signal times `gain`, clipped at full scale, on both channels of
+/// `stereo`, a block of as many frames.
+pub fn MonoBlock::copy_to_stereo(
+  self : MonoBlock,
+  stereo : StereoBlock,
+  gain~ : Float,
+) -> Unit {
+  guard stereo.frame_count() == self.frame_count() else {
+    abort(
+      "MonoBlock: \{self.frame_count()} frames into a block of \{stereo.frame_count()}",
+    )
+  }
+  let scale = gain / Float::from_int(FULL_SCALE)
+  for frame, sample in self.samples {
+    stereo.set_mono(frame, from_float(Float::from_int(sample.to_int()) * scale))
+  }
+}

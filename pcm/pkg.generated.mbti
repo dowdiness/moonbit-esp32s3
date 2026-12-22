@@ -1,6 +1,10 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "dowdiness/moonbit-esp32s3/pcm"
 
+import {
+  "moonbitlang/core/debug",
+}
+
 // Values
 pub const FULL_SCALE : Int32 = 32767
 
@@ -11,6 +15,16 @@ pub fn from_float(Float) -> Int16
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub struct MonoBlock {
+  // private fields
+}
+pub fn MonoBlock::MonoBlock(frames~ : Int32) -> Self
+pub fn MonoBlock::copy_to_stereo(Self, StereoBlock, gain~ : Float) -> Unit
+pub fn MonoBlock::frame_count(Self) -> Int32
+pub fn MonoBlock::rms(Self) -> Float
+pub fn MonoBlock::samples(Self) -> FixedArray[Int16]
+
 pub struct StereoBlock {
   // private fields
 }

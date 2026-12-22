@@ -48,25 +48,27 @@ pub fn PatternGenerator::fill(
 /// Compares received frames with the test signal: leading silence until the
 /// signal's first frame, then every frame of the signal in order.
 pub struct LoopbackVerifier {
-  priv mut latency_frames : Int64
-  priv mut locked : Bool
+  /// Silent frames received before the signal: the loop's latency.
+  mut latency_frames : Int64
+  mut matched_frames : Int64
+  mut mismatched_frames : Int64
+  /// Index among received frames of the first wrong one.
+  mut first_mismatch : Int64?
+  priv mut signal_found : Bool
   priv mut next_frame : Int64
   priv mut received_frames : Int64
-  priv mut matched_frames : Int64
-  priv mut mismatched_frames : Int64
-  priv mut first_mismatch_frame : Int64?
 }
 
 ///|
 pub fn LoopbackVerifier::LoopbackVerifier() -> LoopbackVerifier {
   {
     latency_frames: 0L,
-    locked: false,
+    signal_found: false,
     next_frame: 0L,
     received_frames: 0L,
     matched_frames: 0L,
     mismatched_frames: 0L,
-    first_mismatch_frame: None,
+    first_mismatch: None,
   }
 }
 
@@ -78,19 +80,19 @@ pub fn LoopbackVerifier::verify(
   for frame in 0..<block.frame_count() {
     let left = block.left(frame)
     let right = block.right(frame)
-    if !self.locked && left == 0 && right == 0 {
+    if !self.signal_found && left == 0 && right == 0 {
       self.latency_frames += 1L
     } else if left == pattern_left(self.next_frame) &&
       right == pattern_right(self.next_frame) {
-      self.locked = true
+      self.signal_found = true
       self.next_frame += 1L
       self.matched_frames += 1L
     } else {
-      if self.first_mismatch_frame is None {
-        self.first_mismatch_frame = Some(self.received_frames)
+      if self.first_mismatch is None {
+        self.first_mismatch = Some(self.received_frames)
       }
       self.mismatched_frames += 1L
-      if self.locked {
+      if self.signal_found {
         self.next_frame += 1L
       }
     }
@@ -101,36 +103,12 @@ pub fn LoopbackVerifier::verify(
 ///|
 /// The signal arrived and every frame since matched.
 pub fn LoopbackVerifier::passed(self : LoopbackVerifier) -> Bool {
-  self.locked && self.mismatched_frames == 0L
-}
-
-///|
-/// Silent frames received before the signal: the loop's latency.
-pub fn LoopbackVerifier::latency_frames(self : LoopbackVerifier) -> Int64 {
-  self.latency_frames
-}
-
-///|
-pub fn LoopbackVerifier::matched_frames(self : LoopbackVerifier) -> Int64 {
-  self.matched_frames
-}
-
-///|
-pub fn LoopbackVerifier::mismatched_frames(self : LoopbackVerifier) -> Int64 {
-  self.mismatched_frames
-}
-
-///|
-/// Index among received frames of the first wrong one, or `None`.
-pub fn LoopbackVerifier::first_mismatch_frame(
-  self : LoopbackVerifier,
-) -> Int64? {
-  self.first_mismatch_frame
+  self.signal_found && self.mismatched_frames == 0L
 }
 
 ///|
 pub impl Show for LoopbackVerifier with fn output(self, logger) {
-  let first = match self.first_mismatch_frame {
+  let first = match self.first_mismatch {
     Some(frame) => frame.to_string()
     None => "none"
   }

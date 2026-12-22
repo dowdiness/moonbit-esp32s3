@@ -1,8 +1,8 @@
 // Board self-test of the I2S output, with nothing connected to its pins:
 // - loopback: the loopback channel reads DOUT back inside the chip, and every
 //   received frame must be the test signal sent, in order.
-// - states: closed handles, wrong block sizes and a busy port raise the
-//   documented errors, and a forgotten channel is released.
+// - states: opening a busy port raises, closing twice is harmless, and a
+//   forgotten channel is released.
 // - clocks: the pulse counter counts BCLK and WS on their pins.
 
 ///|
@@ -12,11 +12,11 @@ priv struct AudioFormat {
 }
 
 ///|
-let pins : @i2s.Pins = @board.i2s_selftest_pins
+let pins : @i2s.OutputPins = @board.selftest_pins
 
 ///|
-fn make_config(format : AudioFormat) -> @i2s.Config {
-  @i2s.Config(
+fn make_config(format : AudioFormat) -> @i2s.OutputConfig {
+  @i2s.OutputConfig(
     sample_rate=format.sample_rate,
     block_frames=format.block_frames,
     pins~,
@@ -35,7 +35,7 @@ let loopback_formats : Array[AudioFormat] = [
 ]
 
 ///|
-const LOOPBACK_SECONDS : Int32 = 3
+let loopback_duration : @time.Duration = @time.seconds(3)
 
 ///|
 fn verify_loopback(format : AudioFormat) -> Bool raise {
@@ -44,18 +44,18 @@ fn verify_loopback(format : AudioFormat) -> Bool raise {
   let received = @pcm.StereoBlock(frames=config.block_frames)
   let generator = @loopcheck.PatternGenerator()
   let verifier = @loopcheck.LoopbackVerifier()
-  let total_blocks = config.blocks_for_seconds(LOOPBACK_SECONDS)
-  let (dma, loop_allocs) = @i2s.Loopback::with_loopback(config, loopback => {
-    let allocs_before = @runtime.allocation_count()
-    for _ in 0..<total_blocks {
-      generator.fill(sent)
-      loopback.write(sent)
-      loopback.read(received)
-      verifier.verify(received)
-    }
-    let loop_allocs = @runtime.allocation_count() - allocs_before
-    (loopback.dma_counters(), loop_allocs)
-  })
+  let total_blocks = config.blocks_in(loopback_duration)
+  let loopback = @i2s.Loopback::open(config)
+  defer loopback.close()
+  let allocs_before = @runtime.allocation_count()
+  for _ in 0..<total_blocks {
+    generator.fill(sent)
+    loopback.write(sent)
+    loopback.read(into=received)
+    verifier.verify(received)
+  }
+  let loop_allocs = @runtime.allocation_count() - allocs_before
+  let dma = loopback.dma_counters()
   let passed = verifier.passed() && loop_allocs == 0L
   println(
     "loopback \{format.sample_rate} Hz, \{format.block_frames} frames: \{verdict(passed)} \{verifier} \{dma} loop_allocs=\{loop_allocs}",
@@ -76,8 +76,8 @@ fn verdict(passed : Bool) -> String {
 /// Run `action` and print whether it raised what `expected` accepts.
 fn expect_error(
   name : String,
-  action : () -> Unit raise @i2s.I2sError,
-  expected : (@i2s.I2sError) -> Bool,
+  action : () -> Unit raise @i2s.ChannelError,
+  expected : (@i2s.ChannelError) -> Bool,
 ) -> Bool {
   let (passed, outcome) = try action() catch {
     error => (expected(error), "raised \{error}")
@@ -89,56 +89,41 @@ fn expect_error(
 }
 
 ///|
-/// Start a channel and drop it without `close`.
-fn forget_running_output(config : @i2s.Config) -> Unit raise @i2s.I2sError {
-  @i2s.Output::start(config) |> ignore
+/// Open a channel and drop it without `close`.
+fn forget_running_output(
+  config : @i2s.OutputConfig,
+) -> Unit raise @i2s.ChannelError {
+  @i2s.Output::open(config) |> ignore
 }
 
 ///|
-fn verify_states() -> Bool raise @i2s.I2sError {
+fn verify_states() -> Bool raise @i2s.ChannelError {
   let config = make_config({ sample_rate: 48000, block_frames: 128, })
-  let output = @i2s.Output::start(config)
-  let results = [
-    expect_error(
-      "write of a 64-frame block to a 128-frame channel",
-      () => output.write(@pcm.StereoBlock(frames=64)),
-      e => e is BlockSizeMismatch(expected=128, actual=64),
-    ),
-    expect_error(
-      "a second start of the same port",
-      () => @i2s.Output::start(config) |> ignore,
-      e => e is DriverError(operation=Start, ..),
-    ),
-  ]
+  let output = @i2s.Output::open(config)
+  let busy_port_raises = expect_error(
+    "opening a port that is already open",
+    () => @i2s.Output::open(config) |> ignore,
+    e => e is DriverError(operation=Open, ..),
+  )
   output.close()
-  results.push(
-    expect_error(
-      "write after close",
-      () => output.write(@pcm.StereoBlock(frames=config.block_frames)),
-      e => e is WrongState(Write),
-    ),
-  )
-  results.push(
-    expect_error("close after close", () => output.close(), e => {
-      e is WrongState(Close)
-    }),
-  )
+  // Harmless, and does not touch a channel opened since.
+  output.close()
   forget_running_output(config)
-  let reopened = @i2s.Output::start(config) catch {
+  let reopened = @i2s.Output::open(config) catch {
     error => {
       println(
-        "state: start after a forgotten running channel: FAILED (raised \{error})",
+        "state: opening a port after its channel was forgotten: FAILED (raised \{error})",
       )
       return false
     }
   }
-  println("state: start after a forgotten running channel: OK")
+  println("state: opening a port after its channel was forgotten: OK")
   reopened.close()
-  results.all(passed => passed)
+  busy_port_raises
 }
 
 ///|
-const CLOCK_MS : Int32 = 2000
+let clock_measurement : @time.Duration = @time.seconds(2)
 
 ///|
 /// The largest sample rate error accepted, in parts per million: 0.1%, under
@@ -146,23 +131,32 @@ const CLOCK_MS : Int32 = 2000
 const MAX_ERROR_PPM : Double = 1000.0
 
 ///|
+/// The rising edges of BCLK and WS while this sleeps, and how long it did.
+fn count_clock_edges(
+  during~ : @time.Duration,
+) -> (Int64, Int64, @time.Duration) raise @esp.EspError {
+  let bclk = @edges.RisingEdgeCounter(pin=pins.bclk)
+  defer bclk.close()
+  let ws = @edges.RisingEdgeCounter(pin=pins.ws)
+  defer ws.close()
+  bclk.reset()
+  ws.reset()
+  let started_at = @esp.now()
+  @esp.sleep(during)
+  let ws_edges = ws.count()
+  let bclk_edges = bclk.count()
+  (bclk_edges, ws_edges, @esp.now().since(started_at))
+}
+
+///|
 fn verify_clocks(sample_rate : Int32) -> Bool raise {
   let config = make_config({ sample_rate, block_frames: 128, })
-  let (bclk_edges, ws_edges, elapsed_us) = @i2s.Output::with_output(config, _ => {
-    @edges.RisingEdgeCounter::with_pin(pin=pins.bclk, bclk => {
-      @edges.RisingEdgeCounter::with_pin(pin=pins.ws, ws => {
-        bclk.reset()
-        ws.reset()
-        let start = @esp.uptime_us()
-        @esp.sleep_ms(CLOCK_MS)
-        let ws_edges = ws.count()
-        let bclk_edges = bclk.count()
-        let elapsed_us = @esp.uptime_us() - start
-        (bclk_edges, ws_edges, elapsed_us)
-      })
-    })
-  })
-  let seconds = elapsed_us.to_double() / 1_000_000.0
+  let output = @i2s.Output::open(config)
+  defer output.close()
+  let (bclk_edges, ws_edges, elapsed) = count_clock_edges(
+    during=clock_measurement,
+  )
+  let seconds = elapsed.in_seconds()
   let ws_hz = ws_edges.to_double() / seconds
   let bclk_hz = bclk_edges.to_double() / seconds
   // 16-bit stereo: 32 bit clocks per frame. BCLK has 32 times the edges of

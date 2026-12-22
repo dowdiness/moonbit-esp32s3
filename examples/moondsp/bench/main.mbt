@@ -183,13 +183,12 @@ fn DoubleOscillator::write(
 }
 
 ///|
-/// The fill function for `renderer`, timing its render and convert steps.
-fn fill_for(
+/// The steps of filling a block with `renderer`'s sine: render, then convert to
+/// 16-bit PCM.
+fn steps_of(
   renderer : Renderer,
-  config : @i2s.Config,
-  render : @perf.LatencyTracker,
-  convert : @perf.LatencyTracker,
-) -> (@pcm.StereoBlock) -> Unit {
+  config : @i2s.OutputConfig,
+) -> Array[@audiobench.Step] {
   let frames = config.block_frames
   let rate = config.sample_rate
   let context = @dsp.DspContext(
@@ -201,101 +200,70 @@ fn fill_for(
   match renderer {
     BlockSine => {
       let sine = @tone.BlockSine(context, 440.0)
-      block => {
-        let start = @esp.uptime_us()
-        sine.render()
-        render.record_us(@esp.uptime_us() - start)
-        let start = @esp.uptime_us()
-        @tone.write_mono(block, sine.buffer(), @tone.GAIN)
-        convert.record_us(@esp.uptime_us() - start)
-      }
+      [
+        Step("render", _ => sine.render()),
+        Step("convert", block => {
+          @tone.write_mono(block, sine.buffer(), @tone.GAIN)
+        }),
+      ]
     }
     GlideSine => {
       let sine = @tone.GlideSine(context, 440.0)
-      let window = config.blocks_for_seconds(1)
+      let window = config.blocks_in(@time.seconds(1))
       let mut blocks = 0
-      block => {
-        if blocks % window == 0 {
-          sine.retarget(if blocks / window % 2 == 0 { 880.0 } else { 440.0 })
-        }
-        blocks += 1
-        let start = @esp.uptime_us()
-        sine.render()
-        render.record_us(@esp.uptime_us() - start)
-        let start = @esp.uptime_us()
-        @tone.write_mono(block, sine.buffer(), @tone.GAIN)
-        convert.record_us(@esp.uptime_us() - start)
-      }
+      [
+        Step("retarget", _ => {
+          if blocks % window == 0 {
+            sine.retarget(if blocks / window % 2 == 0 { 880.0 } else { 440.0 })
+          }
+          blocks += 1
+        }),
+        Step("render", _ => sine.render()),
+        Step("convert", block => {
+          @tone.write_mono(block, sine.buffer(), @tone.GAIN)
+        }),
+      ]
     }
     FloatSinf =>
-      float_fill(
+      float_steps(
         FloatOscillator(frames, 440.0, rate, x => @math.sinf(TWO_PI_FLOAT * x)),
-        render,
-        convert,
       )
     PolyFloat =>
-      float_fill(
-        FloatOscillator(frames, 440.0, rate, poly_sin_float),
-        render,
-        convert,
-      )
+      float_steps(FloatOscillator(frames, 440.0, rate, poly_sin_float))
     PolyDouble => {
       let sine : DoubleOscillator = {
         samples: FixedArray::make(frames, 0),
         increment: 440.0 / rate.to_double(),
         phase: 0,
       }
-      block => {
-        let start = @esp.uptime_us()
-        sine.render()
-        render.record_us(@esp.uptime_us() - start)
-        let start = @esp.uptime_us()
-        sine.write(block)
-        convert.record_us(@esp.uptime_us() - start)
-      }
+      [
+        Step("render", _ => sine.render()),
+        Step("convert", block => sine.write(block)),
+      ]
     }
   }
 }
 
 ///|
-fn float_fill(
-  sine : FloatOscillator,
-  render : @perf.LatencyTracker,
-  convert : @perf.LatencyTracker,
-) -> (@pcm.StereoBlock) -> Unit {
-  block => {
-    let start = @esp.uptime_us()
-    sine.render()
-    render.record_us(@esp.uptime_us() - start)
-    let start = @esp.uptime_us()
-    sine.write(block)
-    convert.record_us(@esp.uptime_us() - start)
-  }
+fn float_steps(sine : FloatOscillator) -> Array[@audiobench.Step] {
+  [
+    Step("render", _ => sine.render()),
+    Step("convert", block => sine.write(block)),
+  ]
 }
 
 ///|
 fn run_one(renderer : Renderer, format : AudioFormat) -> Unit raise {
-  let config = @i2s.Config(
+  let config = @i2s.OutputConfig(
     sample_rate=format.sample_rate,
     block_frames=format.block_frames,
-    pins=@board.max98357a_pins,
+    pins=@board.amplifier_pins,
   )
-  let budget_us = config.block_duration_us().floor().to_int64()
-  let render = @perf.LatencyTracker(budget_us~)
-  let convert = @perf.LatencyTracker(budget_us~)
-  let fill = fill_for(renderer, config, render, convert)
+  let steps = steps_of(renderer, config)
   println("audio bench \{renderer.name()}: \{config}")
-  @i2s.Output::with_output(config, output => {
-    @audiobench.run(
-      output,
-      fill~,
-      stages=[
-        { name: "render", tracker: render, },
-        { name: "convert", tracker: convert, },
-      ],
-      limit=Windows(WINDOWS_PER_RUN),
-    )
-  })
+  let output = @i2s.Output::open(config)
+  defer output.close()
+  @audiobench.stream(output, steps~, windows=WINDOWS_PER_RUN)
 }
 
 ///|

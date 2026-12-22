@@ -1,22 +1,25 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "dowdiness/moonbit-esp32s3/perf"
 
+import {
+  "dowdiness/moonbit-esp32s3/time",
+}
+
 // Values
-pub const MAX_TRACKED_US : Int64 = 1048575
 
 // Errors
 
 // Types and methods
 pub struct LatencyTracker {
-  budget_us : Int64
+  budget : @time.Duration
   // private fields
 }
-pub fn LatencyTracker::LatencyTracker(budget_us~ : Int64) -> Self
-pub fn LatencyTracker::max_us(Self) -> Int64
-pub fn LatencyTracker::mean_us(Self) -> Double
+pub fn LatencyTracker::LatencyTracker(budget~ : @time.Duration) -> Self
+pub fn LatencyTracker::max(Self) -> @time.Duration
+pub fn LatencyTracker::mean(Self) -> @time.Duration
 pub fn LatencyTracker::over_budget_count(Self) -> Int32
-pub fn LatencyTracker::percentile_us(Self, Int32) -> Int64
-pub fn LatencyTracker::record_us(Self, Int64) -> Unit
+pub fn LatencyTracker::percentile(Self, Int32) -> @time.Duration
+pub fn LatencyTracker::record(Self, @time.Duration) -> Unit
 pub fn LatencyTracker::reset(Self) -> Unit
 pub fn LatencyTracker::sample_count(Self) -> Int32
 pub impl Show for LatencyTracker

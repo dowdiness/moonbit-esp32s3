@@ -18,14 +18,14 @@ extern "c" fn ffi_heap_peak_bytes() -> Int32 = "moonbit_esp32s3_heap_peak_bytes"
 ///|
 /// Snapshot of the MoonBit runtime's allocator counters.
 #derive(Debug, Eq)
-pub(all) struct AllocStats {
+pub(all) struct AllocationStats {
   allocations : Int64
   live_bytes : Int32
   peak_bytes : Int32
 }
 
 ///|
-pub impl Show for AllocStats with fn output(self, logger) {
+pub impl Show for AllocationStats with fn output(self, logger) {
   logger.write_string(
     "moonbit_live=\{self.live_bytes} moonbit_peak=\{self.peak_bytes} allocations=\{self.allocations}",
   )
@@ -33,7 +33,7 @@ pub impl Show for AllocStats with fn output(self, logger) {
 
 ///|
 /// Read the current MoonBit runtime allocator counters.
-pub fn alloc_stats() -> AllocStats {
+pub fn allocation_stats() -> AllocationStats {
   {
     allocations: allocation_count(),
     live_bytes: ffi_heap_live_bytes(),

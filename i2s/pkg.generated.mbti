@@ -4,6 +4,7 @@ package "dowdiness/moonbit-esp32s3/i2s"
 import {
   "dowdiness/moonbit-esp32s3/esp",
   "dowdiness/moonbit-esp32s3/pcm",
+  "dowdiness/moonbit-esp32s3/time",
   "moonbitlang/core/debug",
 }
 
@@ -11,38 +12,24 @@ import {
 
 // Errors
 #derive(Eq, @debug.Debug)
+pub(all) suberror ChannelError {
+  DriverError(operation~ : Operation, error~ : @esp.EspError)
+  WriteTimeout(written_frames~ : Int32, requested_frames~ : Int32)
+  ReadTimeout(read_frames~ : Int32, requested_frames~ : Int32)
+}
+pub impl Show for ChannelError
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror ConfigError {
   InvalidPort(Int32)
   InvalidSampleRate(Int32)
   InvalidBlockFrames(Int32)
   InvalidDmaBlocks(Int32)
-  DuplicatePins(Pins)
+  PinUsedTwice(Int32)
 }
 pub impl Show for ConfigError
 
-#derive(Eq, @debug.Debug)
-pub(all) suberror I2sError {
-  WrongState(Operation)
-  DriverError(operation~ : Operation, error~ : @esp.EspError)
-  BlockSizeMismatch(expected~ : Int32, actual~ : Int32)
-  WriteTimeout(written_frames~ : Int32, requested_frames~ : Int32)
-}
-pub impl Show for I2sError
-
 // Types and methods
-pub struct Config {
-  port : Int32
-  sample_rate : Int32
-  block_frames : Int32
-  dma_blocks : Int32
-  pins : Pins
-}
-pub fn Config::Config(sample_rate~ : Int32, block_frames~ : Int32, pins~ : Pins, port? : Int32, dma_blocks? : Int32) -> Self raise ConfigError
-pub fn Config::block_duration_us(Self) -> Double
-pub fn Config::blocks_for_seconds(Self, Int32) -> Int32
-pub fn Config::ring_duration_us(Self) -> Double
-pub impl Show for Config
-
 #derive(Eq, @debug.Debug)
 pub(all) struct DmaCounters {
   blocks_sent : Int64
@@ -51,38 +38,74 @@ pub(all) struct DmaCounters {
 pub impl Show for DmaCounters
 pub impl Sub for DmaCounters
 
-pub struct Loopback {
-  config : Config
+pub struct Input {
+  config : InputConfig
   // private fields
 }
-pub fn Loopback::close(Self) -> Unit raise I2sError
+pub fn Input::close(Self) -> Unit
+pub fn Input::open(InputConfig) -> Self raise ChannelError
+pub fn Input::read(Self, into~ : @pcm.MonoBlock) -> Unit raise ChannelError
+pub fn Input::skip_to_now(Self) -> Unit raise ChannelError
+
+pub struct InputConfig {
+  port : Int32
+  sample_rate : Int32
+  block_frames : Int32
+  dma_blocks : Int32
+  pins : InputPins
+}
+pub fn InputConfig::InputConfig(pins~ : InputPins, sample_rate? : Int32, block_frames? : Int32, port? : Int32, dma_blocks? : Int32) -> Self raise ConfigError
+pub impl Show for InputConfig
+
+#derive(Eq, @debug.Debug)
+pub(all) struct InputPins {
+  bclk : Int32
+  ws : Int32
+  din : Int32
+}
+
+pub struct Loopback {
+  config : OutputConfig
+  // private fields
+}
+pub fn Loopback::close(Self) -> Unit
 pub fn Loopback::dma_counters(Self) -> DmaCounters
-pub fn Loopback::read(Self, @pcm.StereoBlock) -> Unit raise I2sError
-pub fn Loopback::start(Config) -> Self raise I2sError
-pub fn[T] Loopback::with_loopback(Config, (Self) -> T raise) -> T raise
-pub fn Loopback::write(Self, @pcm.StereoBlock) -> Unit raise I2sError
+pub fn Loopback::open(OutputConfig) -> Self raise ChannelError
+pub fn Loopback::read(Self, into~ : @pcm.StereoBlock) -> Unit raise ChannelError
+pub fn Loopback::write(Self, @pcm.StereoBlock) -> Unit raise ChannelError
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Operation {
-  Start
+  Open
   Write
   Read
-  Close
 }
 pub impl Show for Operation
 
 pub struct Output {
-  config : Config
+  config : OutputConfig
   // private fields
 }
-pub fn Output::close(Self) -> Unit raise I2sError
+pub fn Output::close(Self) -> Unit
 pub fn Output::dma_counters(Self) -> DmaCounters
-pub fn Output::start(Config) -> Self raise I2sError
-pub fn[T] Output::with_output(Config, (Self) -> T raise) -> T raise
-pub fn Output::write(Self, @pcm.StereoBlock) -> Unit raise I2sError
+pub fn Output::open(OutputConfig) -> Self raise ChannelError
+pub fn Output::write(Self, @pcm.StereoBlock) -> Unit raise ChannelError
+
+pub struct OutputConfig {
+  port : Int32
+  sample_rate : Int32
+  block_frames : Int32
+  dma_blocks : Int32
+  pins : OutputPins
+}
+pub fn OutputConfig::OutputConfig(sample_rate~ : Int32, block_frames~ : Int32, pins~ : OutputPins, port? : Int32, dma_blocks? : Int32) -> Self raise ConfigError
+pub fn OutputConfig::block_duration(Self) -> @time.Duration
+pub fn OutputConfig::blocks_in(Self, @time.Duration) -> Int32
+pub fn OutputConfig::ring_duration(Self) -> @time.Duration
+pub impl Show for OutputConfig
 
 #derive(Eq, @debug.Debug)
-pub(all) struct Pins {
+pub(all) struct OutputPins {
   bclk : Int32
   ws : Int32
   dout : Int32

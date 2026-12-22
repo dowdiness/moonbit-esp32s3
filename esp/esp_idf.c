@@ -34,6 +34,23 @@ void moonbit_esp32s3_gpio_write(int32_t pin, int32_t high) {
   ESP_ERROR_CHECK(gpio_set_level((gpio_num_t)pin, high != 0));
 }
 
+int32_t moonbit_esp32s3_gpio_input(int32_t pin, int32_t pull_up, int32_t pull_down) {
+  if (pin < 0 || pin >= GPIO_NUM_MAX || !GPIO_IS_VALID_GPIO(pin)) {
+    return ESP_ERR_INVALID_ARG;
+  }
+  gpio_config_t config = {
+      .pin_bit_mask = 1ULL << pin,
+      .mode = GPIO_MODE_INPUT,
+      .pull_up_en = pull_up ? GPIO_PULLUP_ENABLE : GPIO_PULLUP_DISABLE,
+      .pull_down_en = pull_down ? GPIO_PULLDOWN_ENABLE : GPIO_PULLDOWN_DISABLE,
+      .intr_type = GPIO_INTR_DISABLE,
+  };
+  esp_err_t err = gpio_reset_pin((gpio_num_t)pin);
+  return err == ESP_OK ? gpio_config(&config) : err;
+}
+
+int32_t moonbit_esp32s3_gpio_read(int32_t pin) { return gpio_get_level((gpio_num_t)pin); }
+
 void moonbit_esp32s3_sleep_ms(int32_t ms) { vTaskDelay((TickType_t)ms); }
 
 // ESP-IDF's FreeRTOS counts stack high-water mark (minimum free stack since
