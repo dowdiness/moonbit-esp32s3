@@ -1,6 +1,8 @@
 // ESP-IDF implementation of edges.mbt: one PCNT unit and channel counting
 // rising edges of a GPIO. PCNT counters are 16-bit; with accum_count the
 // driver's interrupt adds each overflow at HIGH_LIMIT to a software total.
+// edges.mbt opens a counter once, right after making it, and does not use it once
+// closed.
 #include <moonbit.h>
 #include <stdint.h>
 #include <string.h>
@@ -38,9 +40,6 @@ MOONBIT_FFI_EXPORT void *moonbit_esp32s3_edges_new(void) {
 }
 
 MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_edges_open(counter_t *counter, int32_t pin) {
-  if (counter->unit != NULL) {
-    return ESP_ERR_INVALID_STATE;
-  }
   pcnt_unit_config_t unit_config = {
       .low_limit = -1,
       .high_limit = HIGH_LIMIT,
@@ -77,26 +76,16 @@ MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_edges_open(counter_t *counter, int32_
 }
 
 MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_edges_clear(counter_t *counter) {
-  if (counter->unit == NULL) {
-    return ESP_ERR_INVALID_STATE;
-  }
   return pcnt_unit_clear_count(counter->unit);
 }
 
 // The count, or the negated esp_err_t.
 MOONBIT_FFI_EXPORT int64_t moonbit_esp32s3_edges_count(counter_t *counter) {
-  if (counter->unit == NULL) {
-    return -ESP_ERR_INVALID_STATE;
-  }
   int count = 0;
   esp_err_t err = pcnt_unit_get_count(counter->unit, &count);
   return err == ESP_OK ? count : -err;
 }
 
-MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_edges_close(counter_t *counter) {
-  if (counter->unit == NULL) {
-    return ESP_ERR_INVALID_STATE;
-  }
+MOONBIT_FFI_EXPORT void moonbit_esp32s3_edges_close(counter_t *counter) {
   counter_release(counter);
-  return ESP_OK;
 }

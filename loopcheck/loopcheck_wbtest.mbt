@@ -59,9 +59,9 @@ test "prop: PatternGenerator produces consecutive blocks matching LoopbackVerifi
         verifier.verify(block)
       }
       verifier.passed() &&
-      verifier.latency_frames() == 0L &&
-      verifier.matched_frames() == (blocks * block_frames).to_int64() &&
-      verifier.first_mismatch_frame() is None
+      verifier.latency_frames == 0L &&
+      verifier.matched_frames == (blocks * block_frames).to_int64() &&
+      verifier.first_mismatch is None
     },
     max_success=300,
   )
@@ -79,11 +79,11 @@ test "prop: the signal after any silence, in any block size, passes" {
       let verifier = verify_stream(stream(silence, frames), block_frames)
       if frames > silence {
         verifier.passed() &&
-        verifier.latency_frames() == silence.to_int64() &&
-        verifier.matched_frames() == (frames - silence).to_int64() &&
-        verifier.first_mismatch_frame() is None
+        verifier.latency_frames == silence.to_int64() &&
+        verifier.matched_frames == (frames - silence).to_int64() &&
+        verifier.first_mismatch is None
       } else {
-        !verifier.passed() && verifier.latency_frames() == frames.to_int64()
+        !verifier.passed() && verifier.latency_frames == frames.to_int64()
       }
     },
     max_success=300,
@@ -131,7 +131,7 @@ test "prop: a flipped bit, lost frames, a repeated frame or swapped channels fai
       let verifier = verify_stream(samples, block_frames)
       // Losing, repeating or swapping silent frames changes nothing.
       damaged_silence ||
-      (!verifier.passed() && verifier.first_mismatch_frame() is Some(_))
+      (!verifier.passed() && verifier.first_mismatch is Some(_))
     },
     max_success=1000,
   )

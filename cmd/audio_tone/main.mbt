@@ -30,23 +30,33 @@ fn tone_table() -> FixedArray[Int16] {
 
 ///|
 fn main {
-  let config = @i2s.Config(
+  let config = @i2s.OutputConfig(
     sample_rate=SAMPLE_RATE,
     block_frames=BLOCK_FRAMES,
-    pins=@board.max98357a_pins,
+    pins=@board.amplifier_pins,
   ) catch {
     error => abort("\{error}")
   }
   let table = tone_table()
   let mut position = 0
-  let fill = (block : @pcm.StereoBlock) => {
+  let copy_tone = @audiobench.Step("copy", block => {
     for frame in 0..<block.frame_count() {
       block.set_mono(frame, table[position])
       position = if position + 1 == TABLE_FRAMES { 0 } else { position + 1 }
     }
-  }
+  })
   println("audio tone 440 Hz table: \{config}")
-  @i2s.Output::with_output(config, output => @audiobench.run(output, fill~)) catch {
+  play(config, copy_tone) catch {
     error => abort("\{error}")
   }
+}
+
+///|
+fn play(
+  config : @i2s.OutputConfig,
+  copy_tone : @audiobench.Step,
+) -> Unit raise @i2s.ChannelError {
+  let output = @i2s.Output::open(config)
+  defer output.close()
+  @audiobench.stream(output, steps=[copy_tone])
 }

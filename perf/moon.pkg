@@ -1,4 +1,8 @@
 import {
+  "dowdiness/moonbit-esp32s3/time",
+}
+
+import {
   "moonbitlang/quickcheck" @qc,
 } for "test"
 

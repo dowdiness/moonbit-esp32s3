@@ -1,103 +1,134 @@
-// Measured audio streaming loop shared by the board audio programs and
-// benchmarks: fills each PCM block, writes it to I2S, and prints a once-per-
-// second latency, DMA, and memory telemetry report.
+// Measured audio streaming, shared by the board's audio programs and
+// benchmarks: fills each block step by step, writes it to I2S, and reports once
+// a second how long everything took. docs/audio.md explains the report.
 
 ///|
-/// A named processing stage timed inside `fill` and reported once per window.
-pub(all) struct Stage {
+/// One step of filling a block, timed under its name.
+pub struct Step {
   name : String
-  tracker : @perf.LatencyTracker
+  priv run : (@pcm.StereoBlock) -> Unit
 }
 
 ///|
-/// How long `run` streams before returning.
-#derive(Debug, Eq)
-pub(all) enum RunLimit {
-  Forever
-  Windows(Int32)
+/// `run` does its part of the work on the block being filled. A step that only
+/// prepares data for the next one can ignore the block.
+pub fn Step::Step(name : String, run : (@pcm.StereoBlock) -> Unit) -> Step {
+  { name, run, }
 }
 
 ///|
-fn format_window_report(
-  window : Int32,
-  blocks : Int32,
-  format_us : Int64,
-  print_us : Int64,
-  work : @perf.LatencyTracker,
-  write : @perf.LatencyTracker,
-  stages : Array[Stage],
-  dma_delta : @i2s.DmaCounters,
-  dma_total : @i2s.DmaCounters,
-  loop_allocs : Int64,
-) -> String {
-  let report = StringBuilder()
-  report.write_string(
-    "window \{window}: blocks=\{blocks} format_us=\{format_us} print_us=\{print_us}",
+/// A step with the time it took in this window.
+priv struct TimedStep {
+  step : Step
+  latency : @perf.LatencyTracker
+}
+
+///|
+fn TimedStep::run(self : TimedStep, block : @pcm.StereoBlock) -> Unit {
+  let run = self.step.run
+  let started_at = @esp.now()
+  run(block)
+  self.latency.record(@esp.now().since(started_at))
+}
+
+///|
+/// Everything measured over one window, about a second of audio.
+priv struct WindowReport {
+  window : Int32
+  blocks : Int32
+  /// What building and printing the previous report cost.
+  previous_format : @time.Duration
+  previous_print : @time.Duration
+  /// From the end of one write to the start of the next.
+  work : @perf.LatencyTracker
+  steps : Array[TimedStep]
+  write : @perf.LatencyTracker
+  dma_in_window : @i2s.DmaCounters
+  dma_since_start : @i2s.DmaCounters
+  loop_allocations : Int64
+}
+
+///|
+impl Show for WindowReport with fn output(self, logger) {
+  logger.write_string(
+    "window \{self.window}: blocks=\{self.blocks} format=\{self.previous_format} print=\{self.previous_print}",
   )
-  report.write_string("\n  work_us \{work}")
-  for stage in stages {
-    report.write_string("\n  \{stage.name}_us \{stage.tracker}")
+  logger.write_string("\n  work \{self.work}")
+  for step in self.steps {
+    logger.write_string("\n  \{step.step.name} \{step.latency}")
   }
-  report.write_string("\n  write_us \{write}")
-  report.write_string(
-    "\n  dma written=\{blocks} \{dma_delta} total_underflows=\{dma_total.underflows}",
+  logger.write_string("\n  write \{self.write}")
+  logger.write_string(
+    "\n  dma written=\{self.blocks} \{self.dma_in_window} total_underflows=\{self.dma_since_start.underflows}",
   )
-  report.write_string(
-    "\n  heap \{@esp.heap_info()} \{@runtime.alloc_stats()} loop_allocs=\{loop_allocs}",
+  logger.write_string(
+    "\n  heap \{@esp.heap_info()} \{@runtime.allocation_stats()} loop_allocs=\{self.loop_allocations}",
   )
-  report.to_string()
 }
 
 ///|
-/// Stream `fill`ed blocks through `output` according to `limit` (`Forever` by
-/// default), printing a telemetry report once per second. Before each write,
-/// `fill` refills the PCM block; `stages` are timings `fill` keeps of its own
-/// steps, printed and reset with each report. docs/audio.md explains the report.
-pub fn run(
+/// Stream blocks through `output`, running `steps` in order to fill each one,
+/// and print a report once a second. Returns after `windows` reports, or never
+/// if there is no such limit.
+pub fn stream(
   output : @i2s.Output,
-  fill~ : (@pcm.StereoBlock) -> Unit,
-  stages~ : Array[Stage] = [],
-  limit~ : RunLimit = Forever,
-) -> Unit raise @i2s.I2sError {
+  steps~ : Array[Step],
+  windows? : Int32,
+) -> Unit raise @i2s.ChannelError {
   let config = output.config
   let block = @pcm.StereoBlock(frames=config.block_frames)
-  let blocks = config.blocks_for_seconds(1)
-  let budget_us = config.block_duration_us().floor().to_int64()
-  let work = @perf.LatencyTracker(budget_us~)
-  let write = @perf.LatencyTracker(budget_us~)
-  let mut previous_dma = output.dma_counters()
-  let mut write_end = @esp.uptime_us()
-  let mut format_us = 0L
-  let mut print_us = 0L
+  let blocks = config.blocks_in(@time.seconds(1))
+  let budget = config.block_duration()
+  let steps = steps.map(step => {
+    step,
+    latency: @perf.LatencyTracker(budget~),
+  })
+  let work = @perf.LatencyTracker(budget~)
+  let write = @perf.LatencyTracker(budget~)
+  let mut dma_before = output.dma_counters()
+  let mut written_at = @esp.now()
+  let mut previous_format = @time.zero
+  let mut previous_print = @time.zero
   for window = 0; ; window = window + 1 {
-    if limit is Windows(max_windows) && window >= max_windows {
+    if windows is Some(limit) && window >= limit {
       break
     }
     let allocations_before = @runtime.allocation_count()
     for _ in 0..<blocks {
-      fill(block)
-      let write_start = @esp.uptime_us()
-      work.record_us(write_start - write_end)
+      for step in steps {
+        step.run(block)
+      }
+      let filled_at = @esp.now()
+      work.record(filled_at.since(written_at))
       output.write(block)
-      write_end = @esp.uptime_us()
-      write.record_us(write_end - write_start)
+      written_at = @esp.now()
+      write.record(written_at.since(filled_at))
     }
-    let loop_allocs = @runtime.allocation_count() - allocations_before
-    let dma = output.dma_counters()
-    let dma_delta = dma - previous_dma
-    let format_start = @esp.uptime_us()
-    let text = format_window_report(
-      window, blocks, format_us, print_us, work, write, stages, dma_delta, dma, loop_allocs,
-    )
-    let print_start = @esp.uptime_us()
-    format_us = print_start - format_start
+    let loop_allocations = @runtime.allocation_count() - allocations_before
+    let dma_since_start = output.dma_counters()
+    let report : WindowReport = {
+      window,
+      blocks,
+      previous_format,
+      previous_print,
+      work,
+      steps,
+      write,
+      dma_in_window: dma_since_start - dma_before,
+      dma_since_start,
+      loop_allocations,
+    }
+    let format_started_at = @esp.now()
+    let text = "\{report}"
+    let print_started_at = @esp.now()
     println(text)
-    print_us = @esp.uptime_us() - print_start
+    previous_format = print_started_at.since(format_started_at)
+    previous_print = @esp.now().since(print_started_at)
     work.reset()
     write.reset()
-    for stage in stages {
-      stage.tracker.reset()
+    for step in steps {
+      step.latency.reset()
     }
-    previous_dma = dma
+    dma_before = dma_since_start
   }
 }

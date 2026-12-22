@@ -18,11 +18,11 @@ fn main {
 
   // Values known only at run time.
   let seed = @esp.random().reinterpret_as_int()
-  let start = @esp.uptime_us()
+  let started_at = @esp.now()
   let live = @selftest.report(seed)
-  let elapsed = @esp.uptime_us() - start
+  let elapsed = @esp.now().since(started_at)
   println("seed \{seed}: \{live}")
-  println("report took \{elapsed} us")
+  println("report took \{elapsed}")
 
   // Every MoonBit allocation is freed by reference counting, so the free heap
   // after the rounds equals the free heap before them.

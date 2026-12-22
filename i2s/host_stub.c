@@ -48,7 +48,7 @@ MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_i2s_tx_read_loopback(void *tx, int16_
   host_unsupported(__func__);
 }
 
-MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_i2s_tx_close(void *tx) {
+MOONBIT_FFI_EXPORT void moonbit_esp32s3_i2s_tx_close(void *tx) {
   (void)tx;
   host_unsupported(__func__);
 }
@@ -56,5 +56,37 @@ MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_i2s_tx_close(void *tx) {
 MOONBIT_FFI_EXPORT void moonbit_esp32s3_i2s_tx_dma_counters(void *tx, int64_t *out) {
   (void)tx;
   (void)out;
+  host_unsupported(__func__);
+}
+
+MOONBIT_FFI_EXPORT void *moonbit_esp32s3_i2s_rx_new(void) { host_unsupported(__func__); }
+
+MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_i2s_rx_start(void *rx, int32_t port,
+                                                        int32_t sample_rate,
+                                                        int32_t block_frames,
+                                                        int32_t dma_blocks, int32_t bclk,
+                                                        int32_t ws, int32_t din) {
+  (void)rx;
+  (void)port;
+  (void)sample_rate;
+  (void)block_frames;
+  (void)dma_blocks;
+  (void)bclk;
+  (void)ws;
+  (void)din;
+  host_unsupported(__func__);
+}
+
+MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_i2s_rx_read(void *rx, int16_t *samples,
+                                                       int32_t frames, int32_t timeout_ms) {
+  (void)rx;
+  (void)samples;
+  (void)frames;
+  (void)timeout_ms;
+  host_unsupported(__func__);
+}
+
+MOONBIT_FFI_EXPORT void moonbit_esp32s3_i2s_rx_close(void *rx) {
+  (void)rx;
   host_unsupported(__func__);
 }

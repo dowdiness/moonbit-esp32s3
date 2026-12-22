@@ -24,6 +24,6 @@ MOONBIT_FFI_EXPORT int64_t moonbit_esp32s3_edges_count(void *counter) {
   host_unsupported(__func__);
 }
 
-MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_edges_close(void *counter) {
+MOONBIT_FFI_EXPORT void moonbit_esp32s3_edges_close(void *counter) {
   host_unsupported(__func__);
 }

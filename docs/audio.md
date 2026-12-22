@@ -53,7 +53,7 @@ board's microSD SPI pins.
 | GND | — | GND | ground |
 | 5V | — | Vin | USB 5 V |
 
-- The pins are `@board.max98357a_pins` in `board/board.mbt`; I2S can use other
+- The pins are `@board.amplifier_pins` in `board/board.mbt`; I2S can use other
   pins by changing it.
 - **Speaker:** between the two speaker terminals only. The MAX98357A drives
   them as a bridge (both terminals switch); neither terminal is ground, and
@@ -99,38 +99,40 @@ just monitor            # exit with Ctrl-]
 | Step | Expect |
 | --- | --- |
 | 1. `audio_tone` | a quiet, steady 440 Hz tone (A4, like a tuning fork) with no clicks, crackle or gaps |
-| 2. Its log | one report per second (below); `queue_overflows=0`, `timeouts=0`, `written` equal to `sent`, `loop_allocs=0` |
+| 2. Its log | one report per second (below); `underflows=0`, `written` equal to `sent`, `loop_allocs=0` |
 | 3. `examples/moondsp/demo` | the four sections in order, looping every 16 s; the waveform section gets brighter (sine → triangle → saw → square), the arpeggio's filter opens over 4 s |
-| 4. Its log | as in step 2, and `render_us`/`convert_us` lines |
+| 4. Its log | as in step 2, and `render`/`convert` lines |
 | 5. RESET | sound stops while held and starts again on release |
-| 6. 10 minutes of the demo | no reset, `free_heap` steady, no new `queue_overflows` |
+| 6. 10 minutes of the demo | no reset, `free` steady, `total_underflows` unchanged |
 
-A report from `audio_tone` on the board:
+A report from `audio_tone` looks like this. The figures are examples, not a
+recorded run; [Measurements](#measurements) has those.
 
 ```text
-window 3: blocks=375 format_us=750 print_us=118
-  work_us mean=27 p99=25 max=913 over_block=0
-  write_us mean=2637 max=2640 timeouts=0 partial=0
-  dma written=375 sent=375 queue_overflows=0 total_queue_overflows=0
-  heap free=368724 min_free=367516 moonbit_live=5168 moonbit_peak=6288 loop_allocs=0 stack_unused=7076
+window 3: blocks=375 format=750us print=118us
+  work mean=27us p99=25us max=913us over_budget=0
+  copy mean=20us p99=21us max=24us over_budget=0
+  write mean=2637us p99=2640us max=2640us over_budget=0
+  dma written=375 sent=375 underflows=0 total_underflows=0
+  heap free=368724 min_free=367516 stack_min_free=7076 moonbit_live=5168 moonbit_peak=6288 allocations=214 loop_allocs=0
 ```
 
 ## Reading a report
 
-All times are microseconds over one window (about one second of audio).
+Everything is measured over one window, about one second of audio.
 
 | Field | Meaning |
 | --- | --- |
-| `format_us`, `print_us` | building and printing the previous report; together they delay one block |
-| `work_us` | from the end of one write to the start of the next: everything the loop does except waiting for DMA. `p99` is rounded up by at most 6.25%. `over_block` counts blocks whose work took longer than a block plays. One such block per window is the report's; more mean the DSP does not keep up |
-| `render_us`, `convert_us` | the program's own steps: DSP into a Double/Float buffer, and conversion to 16-bit PCM |
-| `write_us` | time inside `write`: waiting for a free DMA buffer, then a 512-byte copy. Waiting is idle time; the mean is the block time minus `work_us` when the loop keeps up |
-| `timeouts`, `partial` | writes that found no free DMA buffer for twice the ring's duration; they raise `Timeout` and stop the program, so they are 0 in any report |
+| `format`, `print` | building and printing the previous report; together they delay one block |
+| `work` | from the end of one write to the start of the next: everything the loop does except waiting for DMA. `p99` is rounded up by at most 6.25%. `over_budget` counts blocks whose work took longer than a block plays. One such block per window is the report's; more mean the DSP does not keep up |
+| `copy`, `render`, `convert`, … | the program's own steps (`@audiobench.Step`), such as DSP into a Double/Float buffer and conversion to 16-bit PCM |
+| `write` | time inside `write`: waiting for a free DMA buffer, then a 512-byte copy. Waiting is idle time; the mean is the block time minus `work` when the loop keeps up. A write that finds no free buffer for twice the ring's duration raises `Timeout` and stops the program |
 | `written`, `sent` | blocks written and DMA buffers sent in the window. Equal (±1) while playback keeps up; `sent` above `written` means silent blocks were played |
-| `queue_overflows` | underflowed blocks ESP-IDF detected (`on_send_q_ovf`); a lower bound. `total_queue_overflows` counts since start, so underflows in windows whose report was lost (monitor closed) still show |
-| `loop_allocs` | MoonBit allocations made by the window's blocks, reports excluded |
+| `underflows` | underflowed blocks ESP-IDF detected (`on_send_q_ovf`); a lower bound. `total_underflows` counts since start, so underflows in windows whose report was lost (monitor closed) still show |
+| `free`, `min_free` | bytes of ESP-IDF heap free now and at least since boot |
+| `stack_min_free` | the least of the main task's 8 KB stack ever unused |
 | `moonbit_live`, `moonbit_peak` | bytes of MoonBit objects alive now and at most since boot |
-| `stack_unused` | the least of the main task's 8 KB stack ever unused |
+| `allocations`, `loop_allocs` | MoonBit allocations since boot, and those made by the window's blocks, reports excluded |
 
 Not measured: the DAC output itself (pitch, distortion, clicks) — that is
 for your ears or an instrument; underflows ESP-IDF cannot see (a buffer
@@ -150,12 +152,12 @@ refilled while it plays).
 
 ## If there is noise or dropouts
 
-1. Check the log first: `queue_overflows` or `sent` above `written` in the
+1. Check the log first: `underflows` or `sent` above `written` in the
    same window as the noise means the program did not keep up; a clean log
    with noise points at wiring, power or the speaker.
 2. A buzz or whine that does not follow the program: shorten the wires, twist
    GND with the data wires, power from a different USB port.
-3. A click once a second only: the report (`format_us` + `print_us`) delays
+3. A click once a second only: the report (`format` + `print`) delays
    a block longer than the DMA ring covers; raise `dma_blocks`.
 4. Distortion at higher volume: lower the program's gain or GAIN; check that
    the speaker is rated for the power.

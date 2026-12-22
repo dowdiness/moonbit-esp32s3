@@ -24,6 +24,19 @@ MOONBIT_FFI_EXPORT void moonbit_esp32s3_gpio_write(int32_t pin, int32_t high) {
   host_unsupported(__func__);
 }
 
+MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_gpio_input(int32_t pin, int32_t pull_up,
+                                                      int32_t pull_down) {
+  (void)pin;
+  (void)pull_up;
+  (void)pull_down;
+  host_unsupported(__func__);
+}
+
+MOONBIT_FFI_EXPORT int32_t moonbit_esp32s3_gpio_read(int32_t pin) {
+  (void)pin;
+  host_unsupported(__func__);
+}
+
 MOONBIT_FFI_EXPORT void moonbit_esp32s3_sleep_ms(int32_t ms) {
   (void)ms;
   host_unsupported(__func__);

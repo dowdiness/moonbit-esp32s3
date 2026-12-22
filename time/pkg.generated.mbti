@@ -1,0 +1,41 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moonbit-esp32s3/time"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn ms(Int32) -> Duration
+
+pub fn of_cycles(Int32, hz~ : Int32) -> Duration
+
+pub fn seconds(Int32) -> Duration
+
+pub fn us(Int64) -> Duration
+
+pub let zero : Duration
+
+// Errors
+
+// Types and methods
+#derive(Compare, Eq, @debug.Debug)
+type Duration
+pub fn Duration::cycles(Self, hz~ : Int32) -> Int64
+pub fn Duration::in_ms(Self) -> Int64
+pub fn Duration::in_seconds(Self) -> Double
+pub fn Duration::in_us(Self) -> Int64
+pub impl Add for Duration
+pub impl Show for Duration
+pub impl Sub for Duration
+
+#derive(Compare, Eq, @debug.Debug)
+type Instant
+pub fn Instant::after_boot(Duration) -> Self
+pub fn Instant::later_by(Self, Duration) -> Self
+pub fn Instant::since(Self, Self) -> Duration
+pub fn Instant::since_boot(Self) -> Duration
+
+// Type aliases
+
+// Traits

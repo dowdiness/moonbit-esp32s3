@@ -2,17 +2,24 @@
 package "dowdiness/moonbit-esp32s3/esp"
 
 import {
+  "dowdiness/moonbit-esp32s3/time",
   "moonbitlang/core/debug",
 }
 
 // Values
+pub fn check(Int32) -> Unit raise EspError
+
+pub fn check_value(Int32) -> Int32 raise EspError
+
 pub fn heap_info() -> HeapInfo
+
+pub fn now() -> @time.Instant
 
 pub fn random() -> UInt32
 
-pub fn sleep_ms(Int32) -> Unit
+pub fn sleep(@time.Duration) -> Unit
 
-pub fn uptime_us() -> Int64
+pub fn whole_ms(@time.Duration) -> Int32
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -30,6 +37,12 @@ pub(all) struct HeapInfo {
 }
 pub impl Show for HeapInfo
 
+pub struct InputPin {
+  pin : Int32
+}
+pub fn InputPin::InputPin(pin~ : Int32, pull? : Pull) -> Self raise EspError
+pub fn InputPin::level(Self) -> LogicLevel
+
 #derive(Eq, @debug.Debug)
 pub(all) enum LogicLevel {
   Low
@@ -41,7 +54,15 @@ pub struct OutputPin {
 }
 pub fn OutputPin::OutputPin(pin~ : Int32, initial~ : LogicLevel) -> Self raise EspError
 pub fn OutputPin::set_high(Self) -> Unit
+pub fn OutputPin::set_level(Self, LogicLevel) -> Unit
 pub fn OutputPin::set_low(Self) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Pull {
+  Up
+  Down
+  Floating
+}
 
 // Type aliases
 

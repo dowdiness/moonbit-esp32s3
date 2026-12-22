@@ -76,7 +76,7 @@ MOONBIT_EXPORT void moonbit_runtime_init(int argc, char **argv) {
   console_buffer = xStreamBufferCreate(CONSOLE_BUFFER_BYTES, 1);
   if (console_buffer == NULL ||
       xTaskCreatePinnedToCore(console_task, "moonbit_console", 3072, NULL, tskIDLE_PRIORITY + 1,
-                              NULL, portNUM_PROCESSORS - 1) != pdPASS) {
+                              NULL, portNUM_PROCESSORS - 1 - xPortGetCoreID()) != pdPASS) {
     esp_system_abort("MoonBit console: out of memory");
   }
   moonbit_allocator_init();

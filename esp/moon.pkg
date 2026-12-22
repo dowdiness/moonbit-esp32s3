@@ -1,3 +1,8 @@
+import {
+  "dowdiness/moonbit-esp32s3/time",
+  "moonbitlang/core/int",
+}
+
 supported_targets = "+native"
 
 options(
