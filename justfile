@@ -79,6 +79,9 @@ qemu-check:
       "-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.qemu" build >"$build/idf-build.log" 2>&1 \
       || { tail -n 30 "$build/idf-build.log"; exit 1; }
     raw=$build/qemu.raw.log
+    # Empty it here: the loop below may look before the background job opens it,
+    # and must not find the end of the previous run.
+    : >"$raw"
     setsid idf.py -C firmware -B "$build" qemu </dev/null >"$raw" 2>&1 &
     qemu=$!
     trap 'kill -- -$qemu 2>/dev/null || true' EXIT
