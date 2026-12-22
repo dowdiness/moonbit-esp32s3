@@ -1,0 +1,43 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moonbit-esp32s3/live_api"
+
+import {
+  "dowdiness/moonbit-esp32s3/conversation",
+  "dowdiness/moonbit-esp32s3/esp",
+  "dowdiness/moonbit-esp32s3/pcm",
+  "dowdiness/moonbit-esp32s3/time",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const REPLY_BLOCK_FRAMES : Int32 = 480
+
+pub const REPLY_SAMPLE_RATE : Int32 = 24_000
+
+pub const VOICE_SAMPLE_RATE : Int32 = 16_000
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Delivery {
+  Queued
+  NoSession
+  NoUserTurn
+  NetworkBehind
+}
+pub impl Show for Delivery
+
+pub struct Session {
+  // private fields
+}
+pub fn Session::ask_for_reply(Self) -> Delivery
+pub fn Session::close(Self) -> Unit
+pub fn Session::next_event(Self, within~ : @time.Duration) -> @conversation.SessionEvent?
+pub fn Session::open(uri~ : String, model~ : String, system_instruction? : String, reply_buffer~ : @time.Duration, voice_buffer~ : @time.Duration) -> Self raise @esp.EspError
+pub fn Session::send_voice(Self, @pcm.MonoBlock) -> Delivery
+pub fn Session::start_user_turn(Self) -> Delivery
+
+// Type aliases
+
+// Traits

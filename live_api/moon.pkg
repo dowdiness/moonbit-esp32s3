@@ -1,0 +1,19 @@
+import {
+  "dowdiness/moonbit-esp32s3/conversation",
+  "dowdiness/moonbit-esp32s3/esp",
+  "dowdiness/moonbit-esp32s3/pcm",
+  "dowdiness/moonbit-esp32s3/time",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/int",
+}
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/quickcheck" @qc,
+} for "wbtest"
+
+supported_targets = "+native"
+
+options(
+  "native-stub": [ "host_stub.c", "host_protocol.c" ],
+)

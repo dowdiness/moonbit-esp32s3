@@ -49,6 +49,7 @@ nothing when the tools are present and registers the new path, without which
 
 ```sh
 just build [program]              # firmware in _build/esp/<program>
+just menuconfig [program]         # its settings, kept in its build directory
 just size [program]               # memory use by region
 just test                         # moon test, then cmd/hello in QEMU with its checks
 just qemu [program]               # run in QEMU until Ctrl-C
@@ -127,10 +128,9 @@ miniterm does not reconnect, so start it again.
   CI's MoonBit version is not pinned, so a diff there would compare
   toolchains, not code.
 - **Firmware and QEMU** in the `espressif/idf:v5.4.1` container: `just doctor`,
-  `just build` for `hello`, `blink`, `audio_tone`, `examples/moondsp/demo`
-  and `examples/moondsp/bench`, `just size blink`, `just qemu-check`. QEMU's
-  ESP32-S3 has no I2S device, so the audio programs are built but not run
-  there.
+  `just build` for every program under `cmd/` and `examples/`, `just size blink`,
+  `just qemu-check`. QEMU's ESP32-S3 has no I2S device, so the audio programs
+  are built but not run there.
 
 The MoonBit installer always installs the latest release, so CI can break when
 MoonBit changes; both jobs print `moon version --all`.

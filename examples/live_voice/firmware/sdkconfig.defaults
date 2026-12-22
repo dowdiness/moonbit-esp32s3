@@ -1,0 +1,17 @@
+# Added to firmware/sdkconfig.defaults for examples/live_voice.
+
+# The XIAO ESP32-S3's 8 MB octal PSRAM: seconds of reply audio. Small
+# allocations, MoonBit's among them, stay in internal RAM.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+
+# The conversation and its audio on core 1; Wi-Fi, lwIP, TLS and the WebSocket on
+# core 0.
+CONFIG_ESP_MAIN_TASK_AFFINITY_CPU1=y
+CONFIG_ESP_WIFI_TASK_PINNED_TO_CORE_0=y
+CONFIG_LWIP_TCPIP_TASK_AFFINITY_CPU0=y
+
+# Wi-Fi and TLS do not fit ESP-IDF's default 1 MB app partition.
+CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y

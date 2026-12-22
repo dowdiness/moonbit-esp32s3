@@ -8,20 +8,28 @@ How a MoonBit program becomes ESP32-S3 firmware, and what that design implies.
 cmd/hello, cmd/blink     MoonBit executable packages (one firmware each)
 cmd/audio_tone           440 Hz table tone through the MAX98357A
 cmd/i2s_selftest         board self-test: loopback, error states, pin clocks
+time/                    Duration and Instant (pure, host-tested)
 esp/                     MoonBit bindings to ESP-IDF
-  esp.mbt                  LogicLevel, OutputPin, sleep_ms, uptime_us, random, HeapInfo
+  esp.mbt                  OutputPin, InputPin, now, sleep, random, HeapInfo, EspError
   esp_idf.c                their ESP-IDF implementation (compiled into the firmware)
   host_stub.c              host definitions, so `moon build`/`moon test` link; they abort if called
-pcm/                     16-bit stereo blocks and Double/Float to PCM conversion (pure, host-tested)
-runtime/                 MoonBit runtime allocator statistics (AllocStats, allocation_count)
-i2s/                     I2S output: Config, Output, Loopback, DmaCounters
+pcm/                     16-bit stereo and mono blocks, loudness, Double/Float to PCM conversion (pure, host-tested)
+runtime/                 MoonBit runtime allocator statistics (AllocationStats, allocation_count)
+i2s/                     I2S: Output, Loopback, Input (mono microphone), their configurations, DmaCounters
   esp_idf.c                ESP-IDF std-mode I2S channel (C); host_stub.c for the host
 perf/                    LatencyTracker: mean, max, percentiles, budget overruns, allocation-free
-audiobench/              the measured audio benchmark loop and its once-a-second report
+audiobench/              measured audio streaming: runs the program's steps, reports once a second
 edges/                   rising edges on a GPIO, counted by PCNT
+button/                  a debounced push button
+conversation/            push-to-talk conversation as a state machine (pure, host-tested)
+live_api/                Gemini Live API session: send voice, take events
+  native/live_session.c    WebSocket, ESP-IDF tasks and ring buffers
+  native/live_protocol.c   messages, and whose turn it is, in plain C, host-tested
+wifi/                    Wi-Fi station
 loopcheck/               test signal and checker for I2S loopback (pure, host-tested)
-board/                   pin assignments of external hardware (MAX98357A)
+board/                   how the board is wired: UserLed, pins of amplifier, microphone and button
 selftest/                pure MoonBit computations + REFERENCE_REPORT, tested on the host
+examples/live_voice/     push-to-talk conversation: microphone, button, amplifier, Live API
 examples/moondsp/        separate module using moondsp (tone/, demo/, bench/)
 third_party/moondsp      git submodule, used only by examples/moondsp
 components/              reusable ESP-IDF components (loaded via EXTRA_COMPONENT_DIRS)
@@ -31,6 +39,8 @@ components/              reusable ESP-IDF components (loaded via EXTRA_COMPONENT
     moonbit_port.c           moonbit_runtime_init, moonbit_rt_get_random, moonbit_panic, moonbit_println, moonbit_eprintln
     moonbit_alloc.c          counting malloc/free for MoonBit objects
   moonbit_esp32s3/         CMakeLists.txt for ESP-IDF C bindings (sources live in esp/, i2s/, edges/)
+  optional/moonbit_esp32s3_net/  the same for live_api/ and wifi/, with esp_websocket_client from the registry;
+                           only in programs whose firmware.cmake asks for it
 firmware/                ESP-IDF project
   CMakeLists.txt           pins ESP-IDF 5.4.1, adds components/ via EXTRA_COMPONENT_DIRS, selects MOONBIT_PROGRAM
   sdkconfig.defaults       the whole configuration (sdkconfig lives in the build directory)
@@ -67,7 +77,8 @@ flowchart LR
   no `main`, so `app_main` calls it directly; the generated C is never edited.
   When MoonBit `main` returns, `app_main` prints the status and the unused main
   task stack, and the main task ends.
-- **Runtime.** `runtime.c` from the installed toolchain compiles unchanged. The
+- **Runtime.** `runtime.c` and `utf.c` (core's UTF-8 conversions) from the
+  installed toolchain compile unchanged. The
   host runtime's `env.c`/`backtrace.c` need argv, `getentropy` and
   libbacktrace; `moonbit_port.c` replaces exactly the five functions a firmware
   link needed: `moonbit_runtime_init`, `moonbit_rt_get_random`
@@ -114,8 +125,8 @@ flowchart LR
   nor reordered. ESP-IDF's interrupt-driven USB-Serial/JTAG driver was tried
   first and made a report slower (5 ms instead of 1.6 ms): its VFS layer
   sends one byte per ring-buffer call.
-- **Ticks.** `CONFIG_FREERTOS_HZ=1000`, so `sleep_ms(n)` is `vTaskDelay(n)`;
-  `esp_idf.c` fails to compile if the tick is anything else. With the ESP-IDF
+- **Ticks.** `CONFIG_FREERTOS_HZ=1000`, so `@esp.sleep` passes milliseconds to
+  `vTaskDelay`; `esp_idf.c` fails to compile if the tick is anything else. With the ESP-IDF
   default of 100 Hz, delays under 10 ms would round down to zero.
 - **Clock.** `CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y` instead of ESP-IDF's
   160 MHz: every measured DSP cost dropped by the clock ratio (1.5×), which
@@ -137,15 +148,17 @@ flowchart LR
   `i2s` knows clocks, pins and DMA and nothing about music; `perf` and
   `audiobench` measure; DSP lives in the program (moondsp in
   `examples/moondsp`). This module does not depend on moondsp.
-- **API.** `@i2s.Config(sample_rate~, block_frames~, pins~, port?, dma_blocks?)`
-  validates (`ConfigError`); `Output::start(config)` (or `Output::with_output`)
-  opens and starts a channel, `write(block)` blocks until the block is copied,
-  and `close()` stops and releases it. Driver failures are
-  `I2sError::DriverError(operation~, error~ : @esp.EspError)`; a handle used
-  after `close` raises `WrongState`; a channel garbage-collected while open
-  is released by its finalizer. `Loopback::start(config)` / `with_loopback`
-  adds an internal RX channel reading DOUT back via `read(block)`, for
-  `cmd/i2s_selftest`.
+- **API.** `@i2s.OutputConfig(sample_rate~, block_frames~, pins~, port?, dma_blocks?)`
+  validates (`ConfigError`); `Output::open(config)` starts a channel,
+  `write(block)` blocks until the block is copied, and `close()` stops and
+  releases it. `close` cannot fail and may be called twice, so the line after
+  `open` is `defer output.close()`, and functions keep their error type.
+  Driver failures are `ChannelError::DriverError(operation~, error~ : @esp.EspError)`;
+  a mistake in the program, such as a handle used after `close` or a block of
+  another size, stops it with a message. A channel
+  garbage-collected while open is released by its finalizer.
+  `Loopback::open(config)` adds an internal RX channel reading DOUT back via
+  `read(into~)`, for `cmd/i2s_selftest`.
 - **Format.** Philips I2S, 16-bit, stereo, interleaved L/R
   (`I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG`), BCLK = 32 × sample rate, no MCLK
   output; ESP-IDF's new `driver/i2s_std.h` only.
@@ -168,6 +181,59 @@ flowchart LR
 
 Measurements and their meaning are in [audio.md](audio.md).
 
+## Audio input
+
+`@i2s.Input` is a separate RX-only channel, by default on port 1, so its clocks
+are independent of an `Output` on port 0. Samples are 16-bit mono, but slots are
+32 bits wide: 24-bit microphones such as the INMP441 need 64 BCLK per frame, and
+the hardware keeps each slot's upper 16 bits. `read` fills a
+`@pcm.MonoBlock` or raises, like every read and write here; `skip_to_now` drops
+what was recorded and not read. Unlike `Output`, an input nobody reads
+loses its oldest audio, so it is always up to date.
+
+## Live API conversation
+
+```mermaid
+flowchart LR
+  mic[I2S1 RX] --> loop[MoonBit main task, core 1: conversation]
+  button --> loop
+  loop --> amp[I2S0 TX]
+  loop -->|user's voice| sender[sender task, core 0]
+  sender --> client[esp_websocket_client task, core 0]
+  client -->|reply and events| loop
+```
+
+- **Decisions are pure.** `phase.on(event)` (`@conversation`) returns the next
+  phase and the actions; the program performs them. Half duplex follows from one rule:
+  the user's voice is recorded and sent exactly while `Listening`.
+- **One owner per question.** `live_api` knows whose turn it is on the wire, in
+  one record under one lock (`live_turns_t`): it refuses voice outside a turn,
+  and what the user interrupted never leaves it. `@conversation` knows only the
+  phase. If a turn cannot start, nothing changes: a reply goes on, and nothing is
+  started later or implicitly. The session's events (`@conversation.SessionEvent`) are the
+  conversation's port; `live_api` depends on it, not the other way round.
+- **No MoonBit in callbacks.** The client's callback parses messages as they
+  arrive, decoding Base64 in place, and puts whole 20 ms blocks and events in one
+  ring buffer, in order. MoonBit polls it.
+- **Backpressure.** Replies arrive faster than they play. A full ring stops the
+  callback, and TCP makes the server wait.
+- **Interruption.** Seconds of audio may be queued when the user interrupts.
+  Each item carries the number of interruptions before it; the next one makes
+  everything queued stale without touching the ring. The end of the session does
+  not: what the server has said is heard to the end, then `Closed` follows. The server replies only after the user's turn, so what arrives
+  during it is an old reply too. The rest of an old reply is dropped until the
+  server confirms with `interrupted` or its turn end (`live_turns_t`).
+  One case cannot be told apart: a reply interrupted before any of it arrived,
+  whose first audio comes after the user's next turn has already ended. It is
+  heard until the server's `interrupted`, right behind it, arrives.
+- **No token in the log.** ESP-IDF's WebSocket transport and client print the
+  URI in some errors; `live_session.c` silences both and logs the client's error
+  events, which do not contain it. That needs log levels per tag, ESP-IDF's
+  default; without them `live_session.c` does not compile.
+- **Turns are explicit.** The setup turns automatic voice detection off;
+  `activityStart` and `activityEnd` follow the button. The Live API has no cancel
+  message: `activityStart` is what interrupts a reply.
+
 ## Constraints
 
 - **One MoonBit task.** The runtime's reference counts are not atomic. MoonBit
@@ -175,6 +241,10 @@ Measurements and their meaning are in [audio.md](audio.md).
   callback; C must hand data to it (queues, ring buffers). The I2S output
   follows this: DMA and its callbacks stay in C, and MoonBit pushes blocks
   from the main task.
+- **Optional ESP-IDF components.** `<program>/firmware.cmake`, if present, adds
+  components and sdkconfig defaults for that program. A component's Kconfig
+  options exist only while it is in the build: `CONFIG_SPIRAM=y` without
+  `esp_psram` in `COMPONENTS` is ignored with a warning.
 - **C glue of dependency packages.** moon compiles a package's
   `native-stub` C only for the host. This module's own `esp_idf.c` files
   (`edges`, `esp`, `i2s`) are packaged in
