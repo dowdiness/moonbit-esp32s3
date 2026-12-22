@@ -1,0 +1,11 @@
+import {
+  "dowdiness/moonbit-esp32s3/esp",
+  "dowdiness/moonbit-esp32s3/time",
+  "moonbitlang/core/encoding/utf8",
+}
+
+supported_targets = "+native"
+
+options(
+  "native-stub": [ "host_stub.c" ],
+)

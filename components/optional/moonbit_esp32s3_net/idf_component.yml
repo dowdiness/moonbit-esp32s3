@@ -1,0 +1,4 @@
+dependencies:
+  # Exact: live_api/native/live_session.c relies on when this version calls
+  # back and which lock it holds then.
+  espressif/esp_websocket_client: "==1.9.0"

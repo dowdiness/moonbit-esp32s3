@@ -73,6 +73,23 @@ You can browse and install extra skills here:
   and any ESP-IDF component whose C functions are bound directly via
   `extern "c"` in MoonBit must be listed in `REQUIRES` there.
 
+- Bindings that need Wi-Fi, TLS or a registry component (`live_api/`, `wifi/`) are
+  listed in `components/optional/moonbit_esp32s3_net/CMakeLists.txt` instead, so
+  other firmware does not carry them. A program opts in with a
+  `firmware.cmake` next to its `main.mbt` (see `examples/live_voice`).
+
+- Never put API keys, tokens or Wi-Fi passwords in the repository; they are
+  `just menuconfig` settings kept in `_build/`.
+
+- Durations and points in time are `@time.Duration` and `@time.Instant`; plain
+  numbers of milliseconds or microseconds appear only at the C boundary.
+  Whatever must be closed has a `close` that cannot fail (C logs what goes wrong)
+  and does nothing the second time, so that `defer x.close()` keeps error types.
+
+- Errors are what a correct program can meet. A mistake in the program (use after
+  `close`, a block of the wrong size, a negative wait) is an `abort` with a message,
+  in MoonBit, before it reaches C.
+
 - MoonBit code runs in one FreeRTOS task (the main task): the runtime's
   reference counts are not atomic. Never call into MoonBit from an ISR, a
   driver callback or another task.

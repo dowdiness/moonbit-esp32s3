@@ -1,0 +1,58 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moonbit-esp32s3/conversation"
+
+import {
+  "dowdiness/moonbit-esp32s3/pcm",
+  "dowdiness/moonbit-esp32s3/time",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub let reply_timeout : @time.Duration
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Action {
+  StartUserTurn
+  StartRecording
+  SendUserVoice(@pcm.MonoBlock)
+  AskForReply
+  PlayReplyVoice(@pcm.MonoBlock)
+  ShowReplyLoudness(Float)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Event {
+  Session(SessionEvent)
+  TalkButtonPressed
+  TalkButtonReleased
+  UserVoiceRecorded(@pcm.MonoBlock)
+  UserTurnFailed
+  SpeakerFellSilent
+  TimePassed(in_phase~ : @time.Duration)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Phase {
+  Offline
+  Ready
+  Listening
+  AwaitingReply
+  Replying
+}
+pub fn Phase::on(Self, Event) -> (Self, Array[Action])
+pub impl Show for Phase
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SessionEvent {
+  Opened
+  Closed(code~ : Int32)
+  ReplyVoice(@pcm.MonoBlock)
+  ReplyCompleted
+}
+
+// Type aliases
+
+// Traits

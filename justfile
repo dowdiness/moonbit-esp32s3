@@ -60,6 +60,11 @@ build program="blink":
     idf.py -C firmware -B _build/esp/{{ replace(program, "/", "-") }} \
       -DMOONBIT_PROGRAM={{ if program =~ "/" { program } else { "cmd/" + program } }} build
 
+# Edit PROGRAM's configuration, kept in its build directory.
+menuconfig program="blink":
+    idf.py -C firmware -B _build/esp/{{ replace(program, "/", "-") }} \
+      -DMOONBIT_PROGRAM={{ if program =~ "/" { program } else { "cmd/" + program } }} menuconfig
+
 # Firmware size by memory region.
 size program="blink": (build program)
     idf.py -C firmware -B _build/esp/{{ replace(program, "/", "-") }} size

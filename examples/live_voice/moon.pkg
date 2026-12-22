@@ -1,0 +1,21 @@
+import {
+  "dowdiness/moonbit-esp32s3/board",
+  "dowdiness/moonbit-esp32s3/button",
+  "dowdiness/moonbit-esp32s3/conversation",
+  "dowdiness/moonbit-esp32s3/esp",
+  "dowdiness/moonbit-esp32s3/i2s",
+  "dowdiness/moonbit-esp32s3/live_api",
+  "dowdiness/moonbit-esp32s3/pcm",
+  "dowdiness/moonbit-esp32s3/perf",
+  "dowdiness/moonbit-esp32s3/time",
+  "dowdiness/moonbit-esp32s3/wifi",
+  "moonbitlang/core/encoding/utf8",
+}
+
+supported_targets = "+native"
+
+pkgtype(kind: "executable")
+
+options(
+  "native-stub": [ "host_stub.c" ],
+)

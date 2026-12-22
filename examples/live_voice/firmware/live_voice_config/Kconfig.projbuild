@@ -1,0 +1,29 @@
+menu "Live voice example"
+
+    config LIVE_VOICE_WIFI_SSID
+        string "Wi-Fi SSID"
+        default ""
+
+    config LIVE_VOICE_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default ""
+        help
+            Empty for an open network.
+
+    config LIVE_VOICE_URI
+        string "WebSocket URI"
+        default ""
+        help
+            The proxy, such as ws://192.168.1.10:8765, or the Live API with an
+            ephemeral token (see examples/live_voice/README.md). Never put an API
+            key here: anyone with the board can read its flash.
+
+    config LIVE_VOICE_MODEL
+        string "Model"
+        default "gemini-2.5-flash-native-audio-preview-12-2025"
+
+    config LIVE_VOICE_INSTRUCTION
+        string "System instruction"
+        default "You are a friendly voice assistant. Answer in one or two short sentences."
+
+endmenu

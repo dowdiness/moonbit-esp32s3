@@ -91,6 +91,13 @@ jobs:
           just build examples/moondsp/demo
           just build examples/moondsp/bench
 
+      # Built only: it needs Wi-Fi, a microphone and a server. Downloads
+      # esp_websocket_client from the ESP component registry.
+      - name: Build examples/live_voice
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          just build examples/live_voice
+
       - name: Run cmd/hello in QEMU
         run: |
           . "$IDF_PATH/export.sh" > /dev/null
